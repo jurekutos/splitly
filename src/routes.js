@@ -141,13 +141,46 @@ export function profileRoutes({
   groups,
 }) {
   const router = Router({ caseSensitive: true });
-  const settings = (res, error) =>
-    res
-      .status(422)
-      .render("page", { screen: "settings", title: "settings", error });
-  router.get("/", (_req, res) =>
-    res.render("page", { screen: "settings", title: "settings" }),
-  );
+  const sections = [
+    "profile",
+    "security",
+    "appearance",
+    "exportData",
+    "accountManagement",
+  ];
+  const settings = (res, error) => {
+    const action = res.locals.path.split("/").at(-1);
+    const section =
+      action === "password"
+        ? "security"
+        : action === "delete"
+          ? "accountManagement"
+          : "profile";
+    return res.status(422).render("page", {
+      screen: "settings",
+      title: "settings",
+      error,
+      settingsSection: section,
+      sections,
+      settingsLanding: false,
+    });
+  };
+  router.get("/", (req, res) => {
+    const selected = sections.includes(req.query.section)
+      ? req.query.section
+      : null;
+    return res.render("page", {
+      screen: "settings",
+      title: "settings",
+      settingsSection: selected || "profile",
+      sections,
+      settingsLanding: !selected,
+      preferenceReturn:
+        selected === "appearance"
+          ? "/app/settings?section=appearance"
+          : "/app/settings",
+    });
+  });
   router.post("/name", (req, res) => {
     const name = normalizedName(req.body.name);
     if (!name) return settings(res, "inputError");
@@ -187,7 +220,7 @@ export function profileRoutes({
     );
     if (!changed) return settings(res, "profileError");
     await startSession(req, changed);
-    return flash(req, res, "/app/settings", "saved");
+    return flash(req, res, "/app/settings?section=security", "saved");
   });
   router.get("/avatar", (req, res) => {
     const data = users.avatar(req.user.id);

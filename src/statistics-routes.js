@@ -16,7 +16,10 @@ export function mountStatistics(
       },
       { readOnly: true },
     );
+    const tabs = ["overview", "categories", "people", "trends", "settlements"];
+    const tab = tabs.includes(req.query.tab) ? req.query.tab : "overview";
     const filters = new URLSearchParams({
+      tab,
       preset: report.period.preset,
       year: report.period.year,
     });
@@ -24,12 +27,21 @@ export function mountStatistics(
       filters.set("from", report.period.from);
       filters.set("to", report.period.to);
     }
-    if (report.member) filters.set("member", report.member);
-    if (report.category) filters.set("category", report.category);
+    for (const key of [
+      "member",
+      "category",
+      "payer",
+      "participant",
+      "comparison",
+    ]) {
+      if (report[key]) filters.set(key, report[key]);
+    }
     return render(res.status(status), "statistics", "statistics", {
       report,
       categories,
       filters,
+      tabs,
+      tab,
       error,
     });
   }

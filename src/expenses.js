@@ -113,6 +113,7 @@ export function expenseService(db, groups) {
 
   function filters(groupId, query) {
     const { from, to, category, payer, participant, month } = query;
+    const sort = query.sort || "newest";
     const search =
       typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
     const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
@@ -171,7 +172,16 @@ export function expenseService(db, groups) {
       where: where.join(" AND "),
       args,
       page,
-      values: { from, to, category, payer, participant, month, q: search },
+      values: {
+        from,
+        to,
+        category,
+        payer,
+        participant,
+        month,
+        q: search,
+        sort,
+      },
     };
   }
 
@@ -223,15 +233,24 @@ export function expenseService(db, groups) {
     categories: [...categorySet],
     methods,
     find,
-    list(groupId, query) {
+    list(groupId, query, membershipId = null) {
       const { where, args, page, values } = filters(groupId, query);
+      const ordering = new Map([
+        ["newest", "e.date DESC, e.id DESC"],
+        ["oldest", "e.date ASC, e.id ASC"],
+        ["largest", "e.amount_minor DESC, e.date DESC, e.id DESC"],
+        ["smallest", "e.amount_minor ASC, e.date DESC, e.id DESC"],
+        ["title", "case_fold(e.title) ASC, e.id DESC"],
+      ]);
+      if (!ordering.has(values.sort)) throw new InputError("filterError");
       const rows = db
         .prepare(
-          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, u.name AS payer_name
+          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, u.name AS payer_name,
+            (SELECT a.amount_minor FROM expense_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?) AS my_share
         FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
-        JOIN users u ON u.id = m.user_id WHERE ${where} ORDER BY e.date DESC, e.id DESC LIMIT ? OFFSET ?`,
+        JOIN users u ON u.id = m.user_id WHERE ${where} ORDER BY ${ordering.get(values.sort)} LIMIT ? OFFSET ?`,
         )
-        .all(...args, pageSize + 1, pageSize * (page - 1));
+        .all(membershipId, ...args, pageSize + 1, pageSize * (page - 1));
       return {
         items: rows.slice(0, pageSize),
         values,

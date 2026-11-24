@@ -33,6 +33,7 @@ const safePages = new Set([
   "/resend",
   "/app",
   "/app/settings",
+  "/app/settings?section=appearance",
   "/app/groups",
   "/app/expenses",
   "/app/settlements",
@@ -67,6 +68,18 @@ export async function createApp({ config, db, mail }) {
       },
     }),
   );
+  const fontDirectory = new URL(
+    "../node_modules/@fontsource-variable/inter/files/",
+    import.meta.url,
+  );
+  for (const subset of ["latin", "latin-ext"]) {
+    const filename = "inter-" + subset + "-wght-normal.woff2";
+    app.get("/assets/" + filename, (_req, res) =>
+      res.sendFile(fileURLToPath(new URL(filename, fontDirectory)), {
+        maxAge: "7d",
+      }),
+    );
+  }
   const chartAsset = fileURLToPath(
     new URL("./chart.umd.min.js", import.meta.resolve("chart.js")),
   );

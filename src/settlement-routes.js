@@ -18,12 +18,22 @@ export function mountSettlements(
     }
   });
 
-  scoped.get("/settlements", (req, res) =>
-    render(res, "settlementList", "settlements", {
-      outstanding: ledger.overview(req.group.id),
-      listing: settlements.list(req.group.id, req.query.page),
-    }),
-  );
+  scoped.get("/settlements", (req, res) => {
+    const outstanding = ledger.overview(req.group.id);
+    try {
+      return render(res, "settlementList", "settlements", {
+        outstanding,
+        listing: settlements.list(req.group.id, req.query),
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return render(res.status(error.status), "settlementList", "settlements", {
+        outstanding,
+        listing: settlements.list(req.group.id),
+        error: error.message,
+      });
+    }
+  });
 
   function viewForm(req, res, payment = null, validation = null) {
     if (payment?.reversed_at) throw new InputError("settlementReversed", 409);

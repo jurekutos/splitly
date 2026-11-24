@@ -18,7 +18,10 @@ export function statisticsService(db, groups, ledger, categories) {
     AND ($category IS NULL OR e.category_code = $category)
     AND ($member IS NULL OR e.payer_membership_id = $member OR EXISTS (
       SELECT 1 FROM expense_allocations filtered WHERE filtered.group_id = e.group_id
-        AND filtered.expense_id = e.id AND filtered.membership_id = $member))`;
+        AND filtered.expense_id = e.id AND filtered.membership_id = $member))
+    AND ($payer IS NULL OR e.payer_membership_id = $payer)
+    AND ($participant IS NULL OR EXISTS (
+      SELECT 1 FROM expense_allocations p WHERE p.group_id=e.group_id AND p.expense_id=e.id AND p.membership_id=$participant))`;
   const expenseRows =
     db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id
     FROM expenses e WHERE ${expenseFilter} ORDER BY e.date, e.id`);
@@ -60,18 +63,48 @@ export function statisticsService(db, groups, ledger, categories) {
     ];
   }
 
+  function comparePrevious(criteria, period, total) {
+    const day = 86400000;
+    const start = Date.parse(period.from + "T00:00:00Z");
+    const end = Date.parse(period.to + "T00:00:00Z");
+    const minimum = Date.parse("1000-01-01T00:00:00Z");
+    const from = new Date(Math.max(minimum, start - (end - start + day)))
+      .toISOString()
+      .slice(0, 10);
+    const to = new Date(start - day).toISOString().slice(0, 10);
+    return [
+      {
+        label: "previousPeriod",
+        current: { from: period.from, to: period.to, total },
+        previous: totalFor(criteria, { from, to }),
+      },
+    ];
+  }
+
   function report(groupId, query) {
     const period = reportPeriod(query);
     const people = groups.allMembers(groupId);
     const member = query.member ? positiveId(query.member) : null;
     const category = query.category || null;
+    const payer = query.payer ? positiveId(query.payer) : null;
+    const participant = query.participant
+      ? positiveId(query.participant)
+      : null;
+    const comparison = query.comparison || "calendarComparison";
     if (
-      (query.member && (!member || !people.some(({ id }) => id === member))) ||
+      [
+        [query.member, member],
+        [query.payer, payer],
+        [query.participant, participant],
+      ].some(
+        ([input, value]) => input && !people.some(({ id }) => id === value),
+      ) ||
+      !["calendarComparison", "previousPeriod"].includes(comparison) ||
       (category && !categories.includes(category))
     )
       throw new InputError("filterError");
 
-    const criteria = { groupId, member, category };
+    const criteria = { groupId, member, category, payer, participant };
     const params = { ...criteria, from: period.from, to: period.to };
     const monthly = new Map();
     const yearly = new Map();
@@ -80,12 +113,14 @@ export function statisticsService(db, groups, ledger, categories) {
     const shares = new Map();
     const largest = [];
     let total = 0n;
+    let expenseCount = 0;
     const buckets = timeBuckets(period.from, period.to);
     let periodIndex = 0;
     const trend = buckets.map(({ label }) => ({ label, amount: 0n }));
     for (const row of expenseRows.iterate(params)) {
       const amount = BigInt(row.amount_minor);
       total += amount;
+      expenseCount++;
       increment(monthly, row.date.slice(0, 7), amount);
       increment(yearly, row.date.slice(0, 4), amount);
       increment(byCategory, row.category_code, amount);
@@ -131,7 +166,15 @@ export function statisticsService(db, groups, ledger, categories) {
       people,
       member,
       category,
+      payer,
+      participant,
+      comparison,
       total,
+      expenseCount,
+      primaryCategory: [...byCategory].reduce(
+        (best, item) => (!best || item[1] > best[1] ? item : best),
+        null,
+      )?.[0],
       average: monthlyAverage(total, period),
       monthly,
       yearly,
@@ -140,7 +183,10 @@ export function statisticsService(db, groups, ledger, categories) {
       participantTotals,
       trend,
       names: new Map(people.map(({ id, name }) => [id, name])),
-      comparisons: comparisons(criteria, period),
+      comparisons:
+        comparison === "previousPeriod"
+          ? comparePrevious(criteria, period, total)
+          : comparisons(criteria, period),
       evolution: ledger.balanceEvolution(groupId, buckets, member),
       payments: payments.slice(0, settlementPageSize),
       page,

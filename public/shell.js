@@ -1,0 +1,210 @@
+const shell = document.querySelector(".app-shell");
+const toggle = document.querySelector("[data-sidebar-toggle]");
+if (shell && toggle) {
+  function collapse(value) {
+    shell.classList.toggle("is-collapsed", value);
+    toggle.setAttribute("aria-pressed", String(value));
+  }
+  try {
+    collapse(localStorage.getItem("splitly-sidebar") === "collapsed");
+  } catch {}
+  toggle.addEventListener("click", () => {
+    const collapsed = !shell.classList.contains("is-collapsed");
+    collapse(collapsed);
+    try {
+      localStorage.setItem(
+        "splitly-sidebar",
+        collapsed ? "collapsed" : "expanded",
+      );
+    } catch {}
+  });
+}
+
+const pickers = ".group-picker, .mobile-more, .language-picker";
+document.addEventListener("click", ({ target }) => {
+  for (const details of document.querySelectorAll(pickers)) {
+    if (details.open && !details.contains(target)) details.open = false;
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const details = event.target.closest("details[open]");
+  if (!details?.matches(pickers)) return;
+  details.open = false;
+  details.querySelector("summary").focus();
+});
+
+const panel = document.querySelector("[data-remote-panel]");
+if (panel?.showModal) {
+  const body = panel.querySelector("[data-panel-body]");
+  const heading = panel.querySelector("h2");
+  const closeButton = panel.querySelector("[data-panel-close]");
+  let opener;
+  let dirty = false;
+  let request;
+  let saving = false;
+  let changed = false;
+  const ownUrl = (url) => {
+    const target = new URL(url, location.href);
+    return (
+      target.origin === location.origin &&
+      /^\/app\/groups\/\d+\/(?:expenses|settlements)(?:\/|$)/.test(
+        target.pathname,
+      )
+    );
+  };
+  function discard() {
+    return !dirty || window.confirm(panel.dataset.unsavedLabel);
+  }
+  function close() {
+    if (!saving && discard()) panel.close();
+  }
+  function render(html, response) {
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const content = page.querySelector("[data-page-content]");
+    if (!content) {
+      location.assign(response.url);
+      return;
+    }
+    heading.textContent = page.querySelector(
+      ".app-page-heading h1",
+    ).textContent;
+    body.replaceChildren(...content.childNodes);
+    body.removeAttribute("aria-busy");
+    panel.scrollTop = 0;
+    body.dispatchEvent(new CustomEvent("splitly:panel", { bubbles: true }));
+    (
+      body.querySelector("[role=alert]") ||
+      body.querySelector("form input:not([type=hidden])") ||
+      closeButton
+    ).focus();
+  }
+  async function load(url) {
+    request?.abort();
+    const controller = new AbortController();
+    request = controller;
+    heading.textContent = panel.dataset.loadingLabel;
+    body.textContent = "";
+    body.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      const html = await response.text();
+      if (!controller.signal.aborted) render(html, response);
+    } catch (error) {
+      if (error.name !== "AbortError") location.assign(url);
+    }
+  }
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-panel-body] a[data-panel-cancel]")) {
+      event.preventDefault();
+      close();
+      return;
+    }
+    const link =
+      event.target.closest(
+        "a[data-panel], [data-panel-body] a[data-panel-link]",
+      ) ||
+      (!event.target.closest("a,button,input,select,textarea,label") &&
+        event.target
+          .closest("[data-record-row]")
+          ?.querySelector("a[data-panel]"));
+    if (
+      event.defaultPrevented ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !link ||
+      !ownUrl(link.href)
+    )
+      return;
+    event.preventDefault();
+    if (saving || !discard()) return;
+    dirty = false;
+    if (!panel.open) {
+      opener = link;
+      changed = false;
+      panel.dataset.variant = link.dataset.panel;
+      panel.showModal();
+      closeButton.focus();
+    }
+    void load(link.href);
+  });
+  body.addEventListener("input", (event) => {
+    if (event.target.closest("form[method=post]")) dirty = true;
+  });
+  body.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (form.getAttribute("method") !== "post" || !ownUrl(form.action)) return;
+    event.preventDefault();
+    if (saving) return;
+    saving = true;
+    const values = event.submitter
+      ? new FormData(form, event.submitter)
+      : new FormData(form);
+    const data =
+      form.enctype === "multipart/form-data"
+        ? values
+        : new URLSearchParams(values);
+    form.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(form.action, { method: "POST", body: data });
+      if (response.redirected && response.ok) {
+        dirty = false;
+        changed = true;
+        if (
+          /\/(expenses|settlements)\/?$/.test(new URL(response.url).pathname)
+        ) {
+          panel.close();
+          return;
+        }
+      }
+      render(await response.text(), response);
+    } catch {
+      const error = document.createElement("p");
+      error.className = "alert";
+      error.setAttribute("role", "alert");
+      error.textContent = panel.dataset.errorLabel;
+      form.prepend(error);
+    } finally {
+      saving = false;
+      form.removeAttribute("aria-busy");
+    }
+  });
+  closeButton.addEventListener("click", close);
+  panel.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
+  panel.addEventListener("close", () => {
+    request?.abort();
+    body.replaceChildren();
+    dirty = false;
+    if (changed) location.reload();
+    else opener?.focus();
+  });
+}
+
+const groups = document.querySelector("[data-group-view]");
+if (groups) {
+  const controls = document.querySelectorAll("[data-group-layout]");
+  function view(layout) {
+    groups.dataset.groupView = layout;
+    for (const control of controls)
+      control.setAttribute(
+        "aria-pressed",
+        String(control.dataset.groupLayout === layout),
+      );
+  }
+  try {
+    if (localStorage.getItem("splitly-groups") === "list") view("list");
+  } catch {}
+  for (const control of controls)
+    control.addEventListener("click", () => {
+      view(control.dataset.groupLayout);
+      try {
+        localStorage.setItem("splitly-groups", control.dataset.groupLayout);
+      } catch {}
+    });
+}

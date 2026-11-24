@@ -1,5 +1,13 @@
-<div class="settings-grid">
-  <section class="panel">
+<div class="settings-shell <%= settingsLanding ? 'settings-landing' : '' %>">
+  <nav class="panel settings-nav" aria-label="<%= t('settings') %>">
+    <% for (const item of sections) { %>
+      <a class="side-link" href="/app/settings?section=<%= item %>" <%= settingsSection===item?'aria-current=page':'' %>><%= t(item) %></a>
+    <% } %>
+  </nav>
+  <a class="settings-back" href="/app/settings"><%= t('settings') %></a>
+  <div class="settings-content stack">
+    <% if (settingsSection==='profile') { %>
+        <section class="panel">
     <h2><%= t('profile') %></h2>
     <form class="stack" method="post" action="/app/settings/name">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -7,7 +15,7 @@
       <button><%= t('save') %></button>
     </form>
   </section>
-  <section class="panel">
+        <section class="panel">
     <h2><%= t('email') %></h2>
     <p><%= t('emailHelp') %></p>
     <form class="stack" method="post" action="/app/settings/email">
@@ -17,17 +25,7 @@
       <button><%= t('save') %></button>
     </form>
   </section>
-  <section class="panel">
-    <h2><%= t('password') %></h2>
-    <form class="stack" method="post" action="/app/settings/password">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-      <label><%= t('newPassword') %><input name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required></label>
-      <p class="hint" id="password-help"><%= t('passwordRule') %></p>
-      <button><%= t('save') %></button>
-    </form>
-  </section>
-  <section class="panel">
+        <section class="panel">
     <h2><%= t('photo') %></h2>
     <form class="stack" method="post" enctype="multipart/form-data" action="/app/settings/avatar">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -41,7 +39,37 @@
       </form>
     <% } %>
   </section>
-  <section class="panel">
+    <% } else if (settingsSection==='security') { %>
+        <section class="panel">
+    <h2><%= t('password') %></h2>
+    <form class="stack" method="post" action="/app/settings/password">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label><%= t('newPassword') %><input name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required></label>
+      <p class="hint" id="password-help"><%= t('passwordRule') %></p>
+      <button><%= t('save') %></button>
+    </form>
+  </section>
+    <% } else if (settingsSection==='appearance') { %>
+      <section class="panel">
+        <h2><%= t('appearance') %></h2>
+        <div class="stack"><%- include('preferences',{control:'language'}) %></div>
+        <form method="post" action="/preferences" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="/app/settings?section=appearance">
+          <h3><%= t('theme') %></h3>
+          <div class="row segmented">
+            <% for (const choice of ['light','dark']) { %><button data-theme-choice name="theme" value="<%= choice %>" aria-pressed="<%= theme===choice %>"><%= t(choice) %></button><% } %>
+            <button data-system-theme type="button" aria-pressed="false" hidden><%= t('systemTheme') %></button>
+          </div>
+        </form>
+      </section>
+    <% } else if (settingsSection==='exportData') { %>
+      <section class="panel"><h2><%= t('exportData') %></h2>
+        <% if (currentGroup) { %><p><%= currentGroup.name %></p><a class="button primary stack" href="<%= groupPath(currentGroup.id) %>/statistics/export"><%= t('exportData') %></a>
+        <% } else { %><p><%= t('noGroup') %></p><a href="/app/groups"><%= t('groups') %></a><% } %>
+      </section>
+    <% } else { %>
+        <section class="panel danger-zone">
     <h2><%= t('delete') %></h2>
     <p><%= t('deleteWarning') %></p>
     <form class="stack" method="post" action="/app/settings/delete">
@@ -51,4 +79,6 @@
       <button class="danger"><%= t('delete') %></button>
     </form>
   </section>
+    <% } %>
+  </div>
 </div>

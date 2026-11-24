@@ -1,6 +1,6 @@
 <% const root = groupPath(currentGroup.id) + '/expenses';
 const expense = form.expense;
-const prefix = quick ? 'quick' : 'expense';
+const prefix = 'expense';
 %>
 <form method="post" action="<%= expense ? root + '/' + expense.id + '/edit' : root %>" enctype="multipart/form-data"
   class="stack expense-form" data-expense-form data-places="<%= places %>">
@@ -12,10 +12,7 @@ const prefix = quick ? 'quick' : 'expense';
       <input name="amount" value="<%= form.amount %>" inputmode="decimal" placeholder="<%= places ? '0.' + '0'.repeat(places) : '0' %>" maxlength="20" required>
     </label>
   </div>
-  <% if (quick) { %><details class="expense-options" <%= form.method === 'equal' ? '' : 'open' %>><summary><%= t('expenseOptions') %></summary><% } %>
-    <div class="stack">
-      <div class="form-columns">
-        <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
+  <div class="form-columns">
         <label><%= t('payer') %>
           <select name="payer">
             <% for (const member of form.payers) { %>
@@ -29,6 +26,11 @@ const prefix = quick ? 'quick' : 'expense';
             <% for (const code of categories) { %><option value="<%= code %>" <%= category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
           </select>
         </label>
+  </div>
+  <% if (!expense) { %><details class="expense-options" <%= form.method === 'equal' ? '' : 'open' %>><summary><%= t('expenseOptions') %></summary><% } %>
+    <div class="stack">
+      <div class="form-columns">
+        <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
         <label><%= t('splitMethod') %>
           <select name="method">
             <% for (const method of ['equal', 'exact', 'percent']) { %><option value="<%= method %>" <%= form.method === method ? 'selected' : '' %>><%= t(method) %></option><% } %>
@@ -58,9 +60,8 @@ const prefix = quick ? 'quick' : 'expense';
         <% } %>
       </div>
     </div>
-  <% if (quick) { %></details><% } %>
+  <% if (!expense) { %></details><% } %>
   <div class="row"><button class="primary"><%= t('save') %></button>
-    <% if (quick) { %><button type="button" data-close-expense><%= t('cancel') %></button>
-    <% } else { %><a href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a><% } %>
+    <a <% if (expense) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a>
   </div>
 </form>

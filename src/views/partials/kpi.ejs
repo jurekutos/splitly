@@ -1,0 +1,5 @@
+<section class="panel kpi">
+  <h2 class="kpi-label"><%= label %></h2>
+  <strong class="<%= typeof tone === 'undefined' ? '' : tone %>"><%= value %></strong>
+  <% if (typeof detail !== 'undefined' && detail) { %><small><%= detail %></small><% } %>
+</section>

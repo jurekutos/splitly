@@ -1,6 +1,6 @@
 # Splitly
 
-Splitly is a server-rendered app for sharing expenses. Phase 4 adds spending analytics, a Statistics page, and CSV and XLSX exports to the shared expense ledger. The project lives in the `Splitify` folder.
+Splitly is a server-rendered app for sharing expenses. Phase 5 redesigns the dashboard and workflows around the existing shared expense ledger, analytics, and exports. The project lives in the `Splitify` folder.
 
 ## Run locally
 
@@ -46,6 +46,14 @@ Development mail goes to the server terminal when `SMTP_URL` is unset. The termi
 1. Open a group’s **Dashboard** and change the month or date range. Review spending and category charts alongside the all-time outstanding balance.
 2. Open **Statistics** (Slovenian **Statistika**) and try the month, year and custom date filters. Compare spending by category, who paid and who shares the cost, and inspect the balance trend and recorded payments.
 3. Choose **Export data**, confirm the dates, and download CSV and XLSX. Use **Excel CSV (;)** for regional settings with semicolon separators and decimal commas, or **CSV (,)** for standard comma-delimited output. Both CSVs use a `record_type` column. The workbook has separate Expenses, Allocations and Settlements sheets.
+
+### Review the redesigned interface
+
+- On desktop, collapse the sidebar, reload, and switch between groups. On mobile, use the bottom navigation and **More** to reach group and account settings.
+- Select an expense from the table or a mobile card. Inspect the detail drawer, edit in place, and open its history. The centre mobile action opens the full-screen Add Expense form.
+- Open **Settlements** and record a suggested partial amount. Use the status filter to find reversed payments and review a record's history.
+- Use the five Statistics tabs and try distinct payer and participant filters. Open the same export workflow from **Statistics** and **Settings → Data Export**.
+- Change appearance in **Settings**, including the optional browser-local system theme, and try the three languages from the header.
 
 ## Checks
 

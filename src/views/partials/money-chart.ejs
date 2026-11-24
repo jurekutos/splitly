@@ -1,5 +1,5 @@
 <%
-  const spec = { type: chartType, labels, series: series.map(({ label, values }) => ({
+  const spec = { type: chartType, labels, keys: typeof chartKeys === 'undefined' ? null : chartKeys, series: series.map(({ label, values }) => ({
     label, values: values.map((amount) => decimalMoney(amount, currentGroup.currency))
   })), currency: currentGroup.currency };
 %>

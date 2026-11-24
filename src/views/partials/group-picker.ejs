@@ -1,0 +1,18 @@
+<% if (groupList.length) { %>
+  <details class="group-picker">
+    <summary class="group-switch" title="<%= currentGroup?.name || t('noGroup') %>">
+      <span class="picker-icon"><%- include('icon', { name: 'groups' }) %></span>
+      <span class="group-switch-text"><span class="group-switch-label"><%= t('groups') %></span><strong><%= currentGroup?.name || t('noGroup') %></strong></span>
+      <span class="group-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="group-options">
+      <form method="post" action="/app/groups/switch">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <% for (const group of groupList) { %>
+          <button type="submit" name="group" value="<%= group.id %>" <%= group.id === currentGroup?.id ? 'aria-current=true' : '' %>><span><%= group.name %></span><% if (group.id === currentGroup?.id) { %><span class="group-check" aria-hidden="true">✓</span><% } %></button>
+        <% } %>
+      </form>
+      <a class="picker-manage" href="/app/groups"><%= t('groups') %></a>
+    </div>
+  </details>
+<% } else { %><a class="group-switch" href="/app/groups" title="<%= t('noGroup') %>"><%- include('icon', {name:'groups'}) %><span class="group-switch-text"><%= t('noGroup') %></span></a><% } %>

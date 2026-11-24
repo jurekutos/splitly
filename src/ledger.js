@@ -1,9 +1,29 @@
 import { InputError } from "./audit.js";
 import { today, validDate } from "./expenses.js";
-import { monthRange, monthlyAverage, spendingChart } from "./report-periods.js";
+import {
+  monthRange,
+  monthlyAverage,
+  reportPeriod,
+  spendingChart,
+} from "./report-periods.js";
 
 export function expensePeriod(query) {
   const currentMonth = today().slice(0, 7);
+  if (query.preset !== undefined) {
+    if (
+      !["thisMonth", "previousMonth", "last12Months", "custom"].includes(
+        query.preset,
+      )
+    )
+      throw new InputError("filterError");
+    const period = reportPeriod(query);
+    const singleMonth = ["thisMonth", "previousMonth"].includes(period.preset);
+    return {
+      ...period,
+      kind: singleMonth ? "month" : "custom",
+      month: period.from.slice(0, 7),
+    };
+  }
   if (query.period === "custom") {
     if (
       !validDate(query.from) ||
@@ -23,7 +43,12 @@ export function expensePeriod(query) {
   if (typeof month !== "string" || !validDate(month + "-01"))
     throw new InputError("filterError");
   const [year, monthNumber] = month.split("-").map(Number);
-  return { kind: "month", month, ...monthRange(year, monthNumber - 1) };
+  return {
+    kind: "month",
+    month,
+    preset: query.month === undefined ? "thisMonth" : "custom",
+    ...monthRange(year, monthNumber - 1),
+  };
 }
 
 function add(map, id, amount) {
@@ -143,6 +168,10 @@ export function ledgerService(db, groups, expenses) {
       rows: members
         .filter((member) => !member.left_at || balances.get(member.id))
         .map((member) => ({ ...member, net: balances.get(member.id) ?? 0n })),
+      totalDebt: [...balances.values()].reduce(
+        (total, net) => total + (net > 0n ? net : 0n),
+        0n,
+      ),
       suggestions: suggestedTransfers(balances),
       memberNames: new Map(members.map(({ id, name }) => [id, name])),
     };

@@ -40,9 +40,7 @@ export function settlementService(db, groups, ledger) {
     JOIN users b ON b.id = recipient.user_id`;
   const select = `SELECT s.id, s.currency, s.amount_minor, s.date, s.reversed_at,
     a.name AS sender_name, b.name AS recipient_name ${memberJoins}`;
-  const query = db.prepare(
-    `${select} WHERE s.group_id = ? ORDER BY s.date DESC, s.id DESC LIMIT ? OFFSET ?`,
-  );
+
   const byId =
     db.prepare(`SELECT s.*, a.name AS sender_name, b.name AS recipient_name, recorder.name AS recorded_by
     ${memberJoins} JOIN users recorder ON recorder.id = s.created_by WHERE s.group_id = ? AND s.id = ?`);
@@ -172,12 +170,53 @@ export function settlementService(db, groups, ledger) {
   return {
     find,
     save,
-    list(groupId, pageValue) {
-      const page = Math.min(positiveId(pageValue) ?? 1, 1_000_000);
-      const rows = query.all(groupId, pageSize + 1, (page - 1) * pageSize);
+    list(groupId, query = {}) {
+      const { from, to, status, member, sort = "newest" } = query;
+      const order = new Map([
+        ["newest", "s.date DESC, s.id DESC"],
+        ["oldest", "s.date ASC, s.id ASC"],
+        ["largest", "s.amount_minor DESC, s.date DESC, s.id DESC"],
+        ["smallest", "s.amount_minor ASC, s.date DESC, s.id DESC"],
+      ]);
+      const members = groups.allMembers(groupId);
+      const who = member ? positiveId(member) : null;
+      if (
+        (from && !validDate(from)) ||
+        (to && !validDate(to)) ||
+        (from && to && from > to) ||
+        (status && !["active", "reversed"].includes(status)) ||
+        !order.has(sort) ||
+        (member && !members.some(({ id }) => id === who))
+      )
+        throw new InputError("filterError");
+      const search =
+        typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
+      const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
+      const rows = db
+        .prepare(
+          `${select} WHERE s.group_id = $group
+        AND ($from IS NULL OR s.date >= $from) AND ($to IS NULL OR s.date <= $to)
+        AND ($member IS NULL OR s.sender_membership_id = $member OR s.recipient_membership_id = $member)
+        AND ($status = '' OR ($status = 'active' AND s.reversed_at IS NULL) OR ($status = 'reversed' AND s.reversed_at IS NOT NULL))
+        AND ($search = '' OR instr(case_fold(a.name), case_fold($search)) > 0 OR instr(case_fold(b.name), case_fold($search)) > 0
+          OR instr(case_fold(s.note), case_fold($search)) > 0)
+        ORDER BY ${order.get(sort)} LIMIT $limit OFFSET $offset`,
+        )
+        .all({
+          group: groupId,
+          from: from || null,
+          to: to || null,
+          member: who,
+          status: status || "",
+          search,
+          limit: pageSize + 1,
+          offset: (page - 1) * pageSize,
+        });
       return {
         page,
         rows: rows.slice(0, pageSize),
+        members,
+        filters: { from, to, status, member, sort, q: search },
         hasMore: rows.length > pageSize,
       };
     },

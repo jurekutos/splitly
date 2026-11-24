@@ -38,6 +38,7 @@
         <a class="button" href="<%= root %>/export?from=<%= period.from %>&amp;to=<%= period.to %>"><%= t('exportData') %></a>
       </div>
       <form class="stack" method="get" action="<%= root %>" data-statistics-filters>
+        <input type="hidden" name="tab" value="<%= tab %>">
         <div class="form-columns">
           <label><%= t('reportPeriod') %>
             <select name="preset">
@@ -54,6 +55,14 @@
               <% for (const code of categories) { %><option value="<%= code %>" <%= report.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
             </select>
           </label>
+          <% for (const key of ['payer','participant']) { %>
+            <label><%= t(key) %><select name="<%= key %>"><option value=""><%= t('all') %></option>
+              <% for (const member of report.people) { %><option value="<%= member.id %>" <%= report[key]===member.id?'selected':'' %>><%= member.name %></option><% } %>
+            </select></label>
+          <% } %>
+          <label><%= t('periodComparison') %><select name="comparison">
+            <% for (const key of ['calendarComparison','previousPeriod']) { %><option value="<%= key %>" <%= report.comparison===key?'selected':'' %>><%= t(key) %></option><% } %>
+          </select></label>
           <label><%= t('member') %>
             <select name="member"><option value=""><%= t('all') %></option>
               <% for (const member of report.people) { %>
@@ -66,31 +75,66 @@
       </form>
       <p class="stack"><%= periodText(period) %></p>
     </section>
-    <div class="settings-grid">
+    <nav class="tabs" aria-label="<%= t('statistics') %>">
+      <% for (const item of tabs) { const qs=new URLSearchParams(filters); qs.set('tab',item); %>
+        <a href="<%= root+'?'+qs %>" <%= tab===item?'aria-current=page':'' %>><%= t(item) %></a>
+      <% } %>
+    </nav>
+    <% if (tab==='overview') { %>
+      <div class="kpi-grid">
+        <%- include('kpi',{label:t('periodSpending'),value:amount(report.total)}) %>
+        <%- include('kpi',{label:t('monthlyAverage'),value:amount(report.average.amount), detail:t(report.average.partial?'monthlyAveragePartial':'monthlyAverageComplete')}) %>
+        <%- include('kpi',{label:t('expenseCount'),value:new Intl.NumberFormat(locale).format(report.expenseCount)}) %>
+        <%- include('kpi',{label:t('primaryCategory'),value:report.primaryCategory?t(report.primaryCategory):'—'}) %>
+      </div>
+      <p><%= t('spendingFilterExplanation') %></p>
       <section class="panel">
-        <h2><%= t('periodSpending') %></h2>
-        <p class="report-total"><%= amount(report.total) %></p>
-        <p><%= t('spendingFilterExplanation') %></p>
-        <%- include('monthly-average', { average: report.average }) %>
-      </section>
-      <section class="panel">
-        <h2><%= t('spendingComparisons') %></h2>
-        <p><%= t('comparisonExplanation') %></p>
+        <h2><%= t('largestExpenses') %></h2>
+        <% if (!report.largest.length) { %><p><%= t('noExpenses') %></p><% } %>
         <ul class="expense-list">
-          <% for (const item of report.comparisons) {
-            const difference = item.current.total - item.previous.total;
-          %>
-            <li>
-              <strong><%= t(item.label) %> · <%= difference > 0n ? '+' : '' %><%= amount(difference) %></strong>
-              <p class="hint"><%= periodText(item.current) %> · <%= amount(item.current.total) %></p>
-              <p class="hint"><%= periodText(item.previous) %> · <%= amount(item.previous.total) %></p>
+          <% for (const item of report.largest) { %>
+            <li class="row spread"><div><a data-panel="drawer" href="<%= base %>/expenses/<%= item.id %>"><%= item.title %></a>
+              <p class="hint"><%= item.date %> · <%= t(item.category_code) %> · <%= report.names.get(item.payer_membership_id) %></p></div>
+              <strong><%= amount(item.amount_minor) %></strong>
             </li>
           <% } %>
         </ul>
       </section>
-    </div>
-    <div class="settings-grid">
+    <% } else if (tab==='categories') { %>
       <section class="panel">
+        <h2><%= t('categoryTotals') %></h2>
+        <% if (categoryRows.length) { %>
+          <%- include('money-chart', { chartType: 'bar', chartKeys: categoryRows.map(([code])=>code), labels: categoryRows.map(([code]) => t(code)),
+            series: [{ label: t('periodSpending'), values: categoryRows.map(([, value]) => value) }] }) %>
+        <% } else { %><p><%= t('noExpenses') %></p><% } %>
+        <ul class="expense-list">
+          <% for (const [code, value] of categoryRows) { %><li class="row spread"><span><%= t(code) %></span><strong><%= amount(value) %></strong></li><% } %>
+        </ul>
+      </section>
+    <% } else if (tab==='people') { %>
+      <section class="panel">
+      <h2><%= t('paidVsShare') %></h2>
+      <p><%= t('paidVsShareExplanation') %></p>
+      <p><%= t('expenseDifferenceExplanation') %></p>
+      <% if (report.total > 0n && report.participantTotals.length) { %>
+        <%- include('money-chart', { chartType: 'bar', labels: report.participantTotals.map(({ name }) => name),
+          series: [{ label: t('paidTotal'), values: report.participantTotals.map(({ paid }) => paid) },
+            { label: t('allocatedShare'), values: report.participantTotals.map(({ share }) => share) },
+            { label: t('expenseDifference'), values: report.participantTotals.map(({ paid, share }) => paid - share) }] }) %>
+      <% } %>
+      <div class="report-table">
+        <table>
+          <thead><tr><th scope="col"><%= t('member') %></th><th scope="col"><%= t('paidTotal') %></th><th scope="col"><%= t('allocatedShare') %></th><th scope="col"><%= t('expenseDifference') %></th></tr></thead>
+          <tbody>
+            <% for (const member of report.participantTotals) { %>
+              <tr><th scope="row"><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></th><td><%= amount(member.paid) %></td><td><%= amount(member.share) %></td><td><%= member.paid > member.share ? '+' : '' %><%= amount(member.paid - member.share) %></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <% } else if (tab==='trends') { %>
+      <div class="settings-grid"><section class="panel">
         <h2><%= t('spendingTrend') %></h2>
         <% if (report.total > 0n) { %>
           <%- include('money-chart', { chartType: 'line', labels: report.trend.map(({ label }) => label),
@@ -113,52 +157,21 @@
             </ul>
           </details>
         <% } %>
-      </section>
-      <section class="panel">
-        <h2><%= t('categoryTotals') %></h2>
-        <% if (categoryRows.length) { %>
-          <%- include('money-chart', { chartType: 'bar', labels: categoryRows.map(([code]) => t(code)),
-            series: [{ label: t('periodSpending'), values: categoryRows.map(([, value]) => value) }] }) %>
-        <% } else { %><p><%= t('noExpenses') %></p><% } %>
+      </section><section class="panel">
+        <h2><%= t('spendingComparisons') %></h2>
+        <p><%= t(report.comparison === 'previousPeriod' ? 'equalComparisonExplanation' : 'comparisonExplanation') %></p>
         <ul class="expense-list">
-          <% for (const [code, value] of categoryRows) { %><li class="row spread"><span><%= t(code) %></span><strong><%= amount(value) %></strong></li><% } %>
-        </ul>
-      </section>
-    </div>
-    <section class="panel">
-      <h2><%= t('paidVsShare') %></h2>
-      <p><%= t('paidVsShareExplanation') %></p>
-      <p><%= t('expenseDifferenceExplanation') %></p>
-      <% if (report.total > 0n && report.participantTotals.length) { %>
-        <%- include('money-chart', { chartType: 'bar', labels: report.participantTotals.map(({ name }) => name),
-          series: [{ label: t('paidTotal'), values: report.participantTotals.map(({ paid }) => paid) },
-            { label: t('allocatedShare'), values: report.participantTotals.map(({ share }) => share) },
-            { label: t('expenseDifference'), values: report.participantTotals.map(({ paid, share }) => paid - share) }] }) %>
-      <% } %>
-      <div class="report-table">
-        <table>
-          <thead><tr><th scope="col"><%= t('member') %></th><th scope="col"><%= t('paidTotal') %></th><th scope="col"><%= t('allocatedShare') %></th><th scope="col"><%= t('expenseDifference') %></th></tr></thead>
-          <tbody>
-            <% for (const member of report.participantTotals) { %>
-              <tr><th scope="row"><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></th><td><%= amount(member.paid) %></td><td><%= amount(member.share) %></td><td><%= member.paid > member.share ? '+' : '' %><%= amount(member.paid - member.share) %></td></tr>
-            <% } %>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <div class="settings-grid">
-      <section class="panel">
-        <h2><%= t('largestExpenses') %></h2>
-        <% if (!report.largest.length) { %><p><%= t('noExpenses') %></p><% } %>
-        <ul class="expense-list">
-          <% for (const item of report.largest) { %>
-            <li class="row spread"><div><a href="<%= base %>/expenses/<%= item.id %>"><%= item.title %></a>
-              <p class="hint"><%= item.date %> · <%= t(item.category_code) %> · <%= report.names.get(item.payer_membership_id) %></p></div>
-              <strong><%= amount(item.amount_minor) %></strong>
+          <% for (const item of report.comparisons) {
+            const difference = item.current.total - item.previous.total;
+          %>
+            <li>
+              <strong><%= t(item.label) %> · <%= difference > 0n ? '+' : '' %><%= amount(difference) %></strong>
+              <p class="hint"><%= periodText(item.current) %> · <%= amount(item.current.total) %></p>
+              <p class="hint"><%= periodText(item.previous) %> · <%= amount(item.previous.total) %></p>
             </li>
           <% } %>
         </ul>
-      </section>
+      </section></div>
       <section class="panel">
         <h2><%= evolutionLabel %></h2>
         <p><%= t('balanceEvolutionExplanation') %></p>
@@ -171,14 +184,15 @@
           </ul>
         </details>
       </section>
-    </div>
-    <section class="panel" id="payment-history">
+    <% } else { %>
+      <p><%= t('paymentFiltersScope') %></p>
+      <section class="panel" id="payment-history">
       <h2><%= t('recordedPayments') %></h2>
       <p><%= t('paymentHistoryExplanation') %></p>
       <% if (!report.payments.length) { %><p class="stack"><%= t('noSettlements') %></p><% } %>
       <ul class="expense-list">
         <% for (const item of report.payments) { %>
-          <li class="row spread"><div><a href="<%= base %>/settlements/<%= item.id %>">
+          <li class="row spread"><div><a data-panel="drawer" href="<%= base %>/settlements/<%= item.id %>">
             <%= report.names.get(item.sender_membership_id) %> → <%= report.names.get(item.recipient_membership_id) %></a>
             <p class="hint"><%= item.date %><%= item.reversed_at ? ' · ' + t('reversed') : '' %></p></div><strong><%= amount(item.amount_minor) %></strong>
           </li>
@@ -189,5 +203,6 @@
         <% if (report.morePayments) { %><a href="<%= paymentLink(report.page + 1) %>"><%= t('next') %></a><% } %>
       </div>
     </section>
+    <% } %>
   </div>
 <% } %>

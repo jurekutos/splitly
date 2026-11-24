@@ -2,15 +2,17 @@
 <html lang="<%= locale %>" data-theme="<%= theme %>">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title><%= t(title) %> · Splitly</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/theme.js"></script>
 </head>
-<body>
+<body class="<%= privatePage ? 'app-body' : 'public-body' %>">
   <a class="skip" href="#main"><%= t('skip') %></a>
+  <% if (!privatePage) { %>
   <header class="site-header">
     <div class="frame header-inner">
-      <a class="brand" href="<%= user ? '/app' : '/' %>"><span class="brand-icon" aria-hidden="true">S</span>Splitly</a>
+      <%- include('partials/brand') %>
       <div class="row header-actions">
       <% if (!user) { %>
         <nav class="row" aria-label="<%= t('navigation') %>">
@@ -29,43 +31,30 @@
       </div>
     </div>
   </header>
+  <% } %>
   <% if (privatePage) { %>
-    <div class="frame shell">
-      <aside>
-        <% if (groupList.length) { %>
-          <details class="group-picker">
-            <summary class="group-switch">
-              <span class="group-switch-text">
-                <span class="group-switch-label"><%= t('groups') %></span>
-                <strong><%= currentGroup?.name || t('noGroup') %></strong>
-              </span>
-              <span class="group-chevron" aria-hidden="true"></span>
-            </summary>
-            <div class="group-options">
-              <form method="post" action="/app/groups/switch">
-                <input type="hidden" name="_csrf" value="<%= csrf %>">
-                <% for (const group of groupList) { %>
-                  <button type="submit" name="group" value="<%= group.id %>" <% if (group.id === currentGroup?.id) { %>aria-current="true"<% } %>>
-                    <span><%= group.name %></span>
-                    <% if (group.id === currentGroup?.id) { %><span class="group-check" aria-hidden="true">✓</span><% } %>
-                  </button>
-                <% } %>
-              </form>
-            </div>
-          </details>
-        <% } else { %><a class="group-switch" href="/app/groups"><%= t('noGroup') %></a><% } %>
-        <nav class="side-nav" aria-label="<%= t('navigation') %>">
-          <% for (const item of ['dashboard', 'expenses', 'settlements', 'statistics', 'groups', 'settings']) {
-            const href = item === 'dashboard' ? (currentGroup ? groupPath(currentGroup.id) : '/app') :
-              ['expenses', 'settlements', 'statistics'].includes(item) && currentGroup ? groupPath(currentGroup.id) + '/' + item : '/app/' + item;
-          %>
-            <a href="<%= href %>" <% if (item === title || (item === 'settlements' && screen.startsWith('settlement')) || (item === 'statistics' && screen === 'export')) { %>aria-current="page"<% } %>><%= t(item) %></a>
+    <% const navItem = screen.startsWith('expense') || screen === 'deletedExpenses' ? 'expenses' : screen.startsWith('settlement') ? 'settlements' :
+       screen === 'export' ? 'statistics' : screen === 'group' ? 'groups' : title;
+       const navUrl = (item) => item === 'dashboard' ? (currentGroup ? groupPath(currentGroup.id) : '/app') :
+         ['expenses', 'settlements', 'statistics'].includes(item) && currentGroup ? groupPath(currentGroup.id) + '/' + item : '/app/' + item;
+    %>
+    <div class="app-shell">
+      <%- include('partials/app-navigation', { navigationMode: 'sidebar', navItem, navUrl }) %>
+      <main id="main" tabindex="-1" class="app-main">
+        <div class="app-topbar">
+          <div class="app-context"><span class="mobile-brand"><%- include('partials/brand') %></span><% if (currentGroup) { %><span class="context-dot"></span><strong><%= currentGroup.name %></strong><span class="currency-tag"><%= currentGroup.currency %></span><% } %></div>
+          <%- include('partials/preferences', { control:'language' }) %>
+        </div>
+        <header class="app-page-heading">
+          <div><h1><%= t(title) %></h1>
+            <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
+          </div>
+          <% if (currentGroup && ['groupHome','expenses','settlementList','statistics'].includes(screen)) { %>
+            <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
-        </nav>
-      </aside>
-      <main id="main" tabindex="-1">
+        </header>
+        <div data-page-content>
         <%- include('partials/feedback') %>
-        <h1><%= t(title) %></h1>
         <% if (screen === 'dashboard') { %>
           <section class="panel onboarding">
             <h2><%= t('onboard') %></h2>
@@ -76,7 +65,7 @@
           <%- include('partials/group-pages') %>
         <% } else if (['expenses', 'expenseDetail', 'expenseForm', 'expenseHistory', 'expenseDelete', 'deletedExpenses'].includes(screen)) { %>
           <%- include('partials/expense-pages') %>
-          <% if (['expenses', 'expenseForm'].includes(screen)) { %><script src="/assets/expenses.js" defer></script><% } %>
+
         <% } else if (['settlementList', 'settlementForm', 'settlementDetail', 'settlementHistory', 'settlementReverse'].includes(screen)) { %>
           <%- include('partials/settlements') %>
         <% } else if (['statistics', 'export'].includes(screen)) { %>
@@ -86,8 +75,17 @@
         <% } else if (screen === 'placeholder') { %>
           <section class="panel"><p><%= t('placeholder') %></p></section>
         <% } %>
+        </div>
       </main>
     </div>
+    <%- include('partials/app-navigation', { navigationMode:'mobile', navItem, navUrl }) %>
+    <dialog class="remote-panel" data-remote-panel
+      data-close-label="<%= t('close') %>" data-loading-label="<%= t('loading') %>" data-unsaved-label="<%= t('unsaved') %>" data-error-label="<%= t('serverError') %>" aria-labelledby="remote-heading">
+      <header class="remote-heading"><h2 id="remote-heading"></h2><button type="button" class="icon-button" data-panel-close aria-label="<%= t('close') %>"><%- include('partials/icon',{name:'close'}) %></button></header>
+      <div data-panel-body></div>
+    </dialog>
+    <script src="/assets/shell.js" defer></script>
+    <script src="/assets/expenses.js" defer></script>
   <% } else { %>
     <main class="frame content" id="main" tabindex="-1">
       <%- include('partials/feedback') %>
@@ -99,7 +97,9 @@
         <%- include('partials/invite') %>
       <% } else { %>
         <article class="panel reading">
-          <h1><%= t(title) %></h1>
+          <div><h1><%= t(title) %></h1>
+            <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
+          </div>
           <% if (screen === 'public') { %>
             <% if (title === 'privacy' || title === 'terms') { %><p class="notice"><%= t('legalDraft') %></p><% } %>
             <p><%= t(title + 'Text') %></p>
@@ -112,6 +112,7 @@
       <% } %>
     </main>
   <% } %>
+  <% if (!privatePage) { %>
   <footer class="site-footer">
     <div class="frame footer-inner">
       <nav class="row" aria-label="Splitly">
@@ -122,6 +123,7 @@
       <% if (csrf && !token) { %><%- include('partials/preferences', { control: 'theme' }) %><% } %>
     </div>
   </footer>
+  <% } %>
   <% if (['groupHome', 'statistics'].includes(screen)) { %>
     <script src="/assets/chart.umd.min.js" defer></script>
     <script src="/assets/charts.js" defer></script>

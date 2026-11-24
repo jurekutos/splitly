@@ -1,4 +1,5 @@
 <section class="panel auth">
+  <span class="category-icon auth-icon"><%- include('icon',{name:['login','register'].includes(title)?'groups':'settings'}) %></span>
   <h1><%= t(title) %></h1>
   <% if (!['verify', 'reset'].includes(title) || token) { %>
     <form class="stack" method="post" action="/<%= title %><%= token ? '?lang=' + locale : '' %>">

@@ -1,0 +1,42 @@
+<% if (navigationMode === 'sidebar') { %>
+  <aside class="app-sidebar">
+    <div class="sidebar-heading">
+      <%- include('brand') %>
+      <button class="icon-button sidebar-toggle" type="button" data-sidebar-toggle title="<%= t('sidebarToggle') %>" aria-label="<%= t('sidebarToggle') %>" aria-pressed="false"><%- include('icon', { name:'collapse' }) %></button>
+    </div>
+    <%- include('group-picker') %>
+    <nav class="side-nav" aria-label="<%= t('navigation') %>">
+      <% for (const item of ['dashboard', 'expenses', 'settlements', 'statistics', 'groups']) { %>
+        <a href="<%= navUrl(item) %>" title="<%= t(item) %>" <%= navItem === item ? 'aria-current=page' : '' %>><%- include('icon', { name:item }) %><span><%= t(item) %></span></a>
+      <% } %>
+    </nav>
+    <div class="sidebar-account">
+      <a class="side-link" href="/app/settings" title="<%= t('settings') %>" <%= navItem === 'settings' ? 'aria-current=page' : '' %>><%- include('icon', { name:'settings' }) %><span><%= t('settings') %></span></a>
+      <div class="account-row">
+        <a class="account-link" href="/app/settings" title="<%= user.name %>" aria-label="<%= t('profile') %>">
+          <span class="avatar"><% if (user.has_avatar) { %><img src="/app/settings/avatar" alt=""><% } else { %><%= initials %><% } %></span><span><strong><%= user.name %></strong><small><%= t('profile') %></small></span>
+        </a>
+        <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="icon-button" title="<%= t('logout') %>" aria-label="<%= t('logout') %>"><%- include('icon', { name:'logout' }) %></button></form>
+      </div>
+    </div>
+  </aside>
+<% } else { %>
+  <nav class="mobile-nav" aria-label="<%= t('navigation') %>">
+    <% for (const item of ['dashboard','expenses','addExpense','settlements']) { %>
+      <a class="<%= item === 'addExpense' ? 'mobile-add' : '' %>" href="<%= item === 'addExpense' ? (currentGroup ? navUrl('expenses')+'/new' : '/app/groups') : navUrl(item) %>"
+        <% if (item === 'addExpense' && currentGroup) { %>data-panel="modal"<% } %> <%= navItem === item ? 'aria-current=page' : '' %>>
+        <span><%- include('icon', { name:item === 'addExpense' ? 'plus' : item }) %></span><small><%= t(item === 'dashboard' ? 'home' : item === 'addExpense' ? 'addShort' : item) %></small>
+      </a>
+    <% } %>
+    <details class="mobile-more">
+      <summary><%- include('icon', { name:'more' }) %><small><%= t('more') %></small></summary>
+      <div class="mobile-menu panel">
+        <%- include('group-picker') %>
+        <% for (const item of ['statistics','groups','settings','profile']) { %>
+          <a class="side-link" href="<%= item === 'profile' ? '/app/settings?section=profile' : navUrl(item) %>" <%= navItem === item ? 'aria-current=page' : '' %>><%= t(item) %></a>
+        <% } %>
+        <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button><%- include('icon', {name:'logout'}) %><%= t('logout') %></button></form>
+      </div>
+    </details>
+  </nav>
+<% } %>

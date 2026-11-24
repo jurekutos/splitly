@@ -107,7 +107,18 @@ export function mountGroups(
       );
     });
   }
-  router.get("/groups", (_req, res) => render(res, "groups", "groups"));
+  router.get("/groups", (_req, res) =>
+    render(res, "groups", "groups", {
+      groupCards: res.locals.groupList.map((group) => ({
+        ...group,
+        memberCount: groups.activeMembers(group.id).length,
+        debt: [...ledger.allTime(group.id).values()].reduce(
+          (total, net) => total + (net > 0n ? net : 0n),
+          0n,
+        ),
+      })),
+    }),
+  );
   router.post("/groups", (req, res) =>
     res.redirect(303, groupPath(groups.create(ctx(req), req.body))),
   );
@@ -134,20 +145,44 @@ export function mountGroups(
   );
   const id = (req) => req.group.id;
   const base = (req) => groupPath(id(req));
-  const groupBack = (req, res) => res.redirect(303, base(req) + "/manage");
+  const groupTab = (path) =>
+    path.startsWith("/invites")
+      ? "invitations"
+      : path.startsWith("/members")
+        ? "members"
+        : "general";
+  const groupBack = (req, res) =>
+    res.redirect(303, base(req) + "/manage?tab=" + groupTab(req.path));
   const expenseBack = (req, res) => res.redirect(303, base(req) + "/expenses");
   const groupPage = (req, res, error, status = 200) => {
     const share = req.session.sharedInvitation;
+    const managementTabs =
+      req.group.role === "admin"
+        ? ["members", "invitations", "general"]
+        : ["members", "general"];
+    const shared = share?.groupId === id(req) && req.group.role === "admin";
+    const managementTab = managementTabs.includes(req.query.tab)
+      ? req.query.tab
+      : req.method === "POST"
+        ? groupTab(req.path)
+        : shared
+          ? "invitations"
+          : "members";
     const inviteUrl =
-      share?.groupId === id(req) && req.group.role === "admin"
-        ? share.url
-        : null;
+      shared && managementTab === "invitations" ? share.url : null;
     if (inviteUrl) delete req.session.sharedInvitation;
     return render(res.status(status), "group", "manageGroup", {
       members: groups.allMembers(id(req)),
       invitations:
         req.group.role === "admin" ? groups.invitations(id(req)) : [],
       inviteUrl,
+      managementTabs,
+      managementTab,
+      currencyLocked: Boolean(
+        db
+          .prepare("SELECT 1 FROM expenses WHERE group_id = ? LIMIT 1")
+          .get(id(req)),
+      ),
       error,
     });
   };
@@ -194,7 +229,7 @@ export function mountGroups(
       303,
       memberId === req.group.membership_id
         ? "/app/groups"
-        : base(req) + "/manage",
+        : base(req) + "/manage?tab=members",
     );
   });
   scoped.post("/invites", (req, res) => {
@@ -252,9 +287,7 @@ export function mountGroups(
   }
   scoped.get("/expenses", (req, res) =>
     render(res, "expenses", "expenses", {
-      listing: expenses.list(id(req), req.query),
-      form: expenses.form(req.group, req.user.id),
-      places: precision(req.group.currency),
+      listing: expenses.list(id(req), req.query, req.group.membership_id),
       categories: expenses.categories,
       members: groups.allMembers(id(req)),
     }),

@@ -1,18 +1,29 @@
 <% if (screen === 'groups') { %>
-  <% if (groupList.length) { %>
-    <ul class="panel stack group-list">
-      <% for (const group of groupList) { %>
-        <li class="row spread">
-          <div><strong><%= group.name %></strong> <span class="hint"><%= group.currency %> · <%= t(group.role) %></span></div>
-          <form method="post" action="/app/groups/switch">
-            <input type="hidden" name="_csrf" value="<%= csrf %>">
-            <button name="group" value="<%= group.id %>"><%= t('openGroup') %></button>
-          </form>
-        </li>
-      <% } %>
-    </ul>
-  <% } %>
-  <section class="panel">
+  <div class="row spread expense-actions">
+    <a class="button primary" href="#create-group"><%- include('icon',{name:'plus'}) %><%= t('createGroup') %></a>
+    <div class="row segmented">
+      <button type="button" data-group-layout="cards" aria-pressed="true"><%= t('cards') %></button>
+      <button type="button" data-group-layout="list" aria-pressed="false"><%= t('listView') %></button>
+    </div>
+  </div>
+  <% if (!groupCards.length) { %><p class="panel empty-state"><%= t('onboardText') %></p><% } %>
+  <div class="group-grid" data-group-view="cards">
+    <% for (const group of groupCards) { %>
+      <article class="panel group-card">
+        <div class="row spread"><span class="category-icon"><%- include('icon',{name:'groups'}) %></span>
+          <% if (group.id===currentGroup?.id) { %><span class="status" data-status="active"><%= t('activeGroup') %></span><% } %>
+        </div>
+        <form method="post" action="/app/groups/switch">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="group-card-title" name="group" value="<%= group.id %>"><%= group.name %></button>
+        </form>
+        <p><%= group.memberCount %> · <%= t('members') %> · <%= group.currency %></p>
+        <p><%= t('totalDebts') %> · <strong><%= money(group.debt,group.currency) %></strong></p>
+        <a href="<%= groupPath(group.id) %>/manage"><%= t('manageGroup') %></a>
+      </article>
+    <% } %>
+  </div>
+    <section class="panel" id="create-group">
     <h2><%= t('createGroup') %></h2>
     <form method="post" action="/app/groups" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -26,43 +37,23 @@
     </form>
   </section>
 <% } else if (screen === 'groupHome') { %>
-  <section class="panel stack">
-    <div><h2><%= currentGroup.name %></h2><p><%= currentGroup.currency %> · <%= t(currentGroup.role) %></p></div>
-    <div class="row">
-      <a class="button primary" href="<%= groupPath(currentGroup.id) %>/expenses"><%= t('expenses') %></a>
-      <a class="button" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a>
-    </div>
-  </section>
   <%- include('ledger-dashboard') %>
 <% } else {
   const base = groupPath(currentGroup.id);
   const isAdmin = currentGroup.role === 'admin';
   const expiry = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
 %>
-  <h2><%= currentGroup.name %></h2>
-  <div class="settings-grid">
-    <% if (isAdmin) { %>
-      <section class="panel">
-        <h2><%= t('groupSettings') %></h2>
-        <form method="post" action="<%= base %>/manage" class="stack">
-          <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <label><%= t('groupName') %><input name="name" value="<%= currentGroup.name %>" maxlength="80" required></label>
-          <label><%= t('currency') %>
-            <select name="currency"><% for (const currency of currencies) { %>
-              <option value="<%= currency %>" <%= currency === currentGroup.currency ? 'selected' : '' %>><%= currency %></option>
-            <% } %></select>
-          </label>
-          <p class="hint"><%= t('currencyNote') %></p>
-          <button><%= t('save') %></button>
-        </form>
-      </section>
-    <% } %>
+  <nav class="tabs" aria-label="<%= t('manageGroup') %>">
+    <% for (const key of managementTabs) { %><a href="<%= base %>/manage?tab=<%= key %>" <%= managementTab===key?'aria-current=page':'' %>><%= t(key) %></a><% } %>
+  </nav>
+  <div class="stack">
+    <% if (managementTab==='members') { %>
     <section class="panel">
       <h2><%= t('members') %></h2>
       <ul class="stack">
         <% for (const member of members) { %>
           <li class="member-row">
-            <strong><%= member.name %></strong> · <span><%= t(member.left_at ? 'formerMember' : member.role) %></span>
+            <div class="row"><span class="avatar" aria-hidden="true"><%= member.name.split(/\s+/u).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase(locale) %></span><strong><%= member.name %></strong><span class="status"><%= t(member.left_at ? 'formerMember' : member.role) %></span></div>
             <% if (isAdmin && !member.left_at && member.id !== currentGroup.membership_id) { %>
               <div class="stack">
                 <form method="post" action="<%= base %>/members/<%= member.id %>/role">
@@ -82,6 +73,7 @@
         <% } %>
       </ul>
     </section>
+    <% } else if (managementTab==='invitations') { %>
     <% if (isAdmin) { %>
       <section class="panel">
         <h2><%= t('invitations') %></h2>
@@ -98,6 +90,7 @@
           <label class="stack"><%= t('shareInviteLink') %><input type="url" readonly value="<%= inviteUrl %>"></label>
         <% } %>
         <p class="hint stack"><%= t('inviteNote') %></p>
+        <% if (!invitations.length) { %><p><%= t('noInvitations') %></p><% } %>
         <ul class="stack">
           <% for (const invite of invitations) { %>
             <li class="member-row row spread">
@@ -110,8 +103,26 @@
         </ul>
       </section>
     <% } %>
-    <section class="panel">
-      <h2><%= t('leaveGroup') %></h2>
+    <% } else { %>
+    <% if (isAdmin) { %>
+      <section class="panel">
+        <h2><%= t('groupSettings') %></h2>
+        <form method="post" action="<%= base %>/manage" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label><%= t('groupName') %><input name="name" value="<%= currentGroup.name %>" maxlength="80" required></label>
+          <label><%= t('currency') %>
+            <% if (currencyLocked) { %><input name="currency" value="<%= currentGroup.currency %>" readonly><% } else { %><select name="currency"><% for (const currency of currencies) { %>
+              <option value="<%= currency %>" <%= currency === currentGroup.currency ? 'selected' : '' %>><%= currency %></option>
+            <% } %></select><% } %>
+          </label>
+          <p class="hint"><%= t('currencyNote') %></p>
+          <button><%= t('save') %></button>
+        </form>
+      </section>
+    <% } %>
+    <% if (!isAdmin) { %><section class="panel"><h2><%= currentGroup.name %></h2><p><%= t('currency') %> · <%= currentGroup.currency %></p></section><% } %>
+    <section class="panel danger-zone">
+      <h2><%= t('dangerZone') %></h2>
       <details>
         <summary><%= t('leaveGroup') %></summary>
         <form method="post" action="<%= base %>/leave" class="stack">
@@ -132,5 +143,6 @@
         </details>
       <% } %>
     </section>
+    <% } %>
   </div>
 <% } %>

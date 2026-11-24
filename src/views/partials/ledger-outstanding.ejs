@@ -1,38 +1,43 @@
 <% const root = groupPath(currentGroup.id) + '/settlements';
-const currency = currentGroup.currency;
+   const currency = currentGroup.currency;
+   const mine = outstanding.rows.find(({id}) => id === currentGroup.membership_id)?.net ?? 0n;
+   const transfers = outstanding.suggestions;
+   const transferUrl = (item) => root + '/new?' + new URLSearchParams({from:item.from,to:item.to});
 %>
 <div class="settings-grid">
-  <section class="panel">
-    <h2><%= t('outstandingBalance') %></h2>
-    <p><%= t('outstandingExplanation') %></p>
-    <ul class="expense-list stack">
-      <% for (const member of outstanding.rows) { %>
-        <li class="row spread">
-          <span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span>
-          <strong>
-            <% if (member.net === 0n) { %><%= t('balanced') %><% } else { %>
-              <%= t(member.net < 0n ? 'owes' : 'toReceive') %> <%= money(member.net < 0n ? -member.net : member.net, currency) %>
-            <% } %>
-          </strong>
-        </li>
-      <% } %>
-    </ul>
-  </section>
-  <section class="panel">
-    <h2><%= t('suggestedTransfers') %></h2>
-    <p><%= t('suggestedExplanation') %></p>
-    <% if (!outstanding.suggestions.length) { %><p class="stack"><%= t('noTransfers') %></p><% } %>
-    <ul class="expense-list stack">
-      <% for (const transfer of outstanding.suggestions) { %>
-        <li class="row spread">
-          <div>
-            <strong><%= outstanding.memberNames.get(transfer.from) %> → <%= outstanding.memberNames.get(transfer.to) %></strong>
-            <p><%= money(transfer.amount, currency) %></p>
-          </div>
-          <a class="button" href="<%= root %>/new?from=<%= transfer.from %>&amp;to=<%= transfer.to %>"
-            aria-label="<%= t('recordSettlement') %> · <%= outstanding.memberNames.get(transfer.from) %> → <%= outstanding.memberNames.get(transfer.to) %>"><%= t('recordSettlement') %></a>
-        </li>
-      <% } %>
-    </ul>
-  </section>
+  <%- include('kpi',{label:t('totalDebts'),value:money(outstanding.totalDebt,currency),detail:t('allTime')}) %>
+  <%- include('kpi',{label:t('myBalance'),value:money(mine<0n?-mine:mine,currency),detail:t(mine>0n?'othersOweMe':mine<0n?'iOwe':'balanced')+' · '+t('allTime'),tone:mine>0n?'money-positive':mine<0n?'money-negative':''}) %>
 </div>
+<details class="panel stack">
+  <summary><strong><%= t('outstandingBalance') %></strong></summary>
+  <p><%= t('outstandingExplanation') %></p>
+  <ul class="expense-list">
+    <% for (const member of outstanding.rows) { %>
+      <li class="row spread"><span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span>
+        <strong><%= member.net === 0n ? t('balanced') : t(member.net < 0n ? 'owes' : 'toReceive') + ' ' + money(member.net < 0n ? -member.net : member.net,currency) %></strong></li>
+    <% } %>
+  </ul>
+</details>
+<section class="panel stack">
+  <h2><%= t('suggestedTransfers') %></h2>
+  <p><%= t('suggestedExplanation') %></p>
+  <% if (!transfers.length) { %><p><%= t('noTransfers') %></p><% } %>
+  <% if (transfers.length > 5) { %>
+    <table class="data-table desktop-table">
+      <thead><tr><th><%= t('paymentSender') %></th><th><%= t('paymentRecipient') %></th><th class="amount-cell"><%= t('amount') %></th><th><%= t('actions') %></th></tr></thead>
+      <tbody><% for (const item of transfers) { %><tr>
+        <td><%= outstanding.memberNames.get(item.from) %></td><td><%= outstanding.memberNames.get(item.to) %></td><td class="amount-cell"><%= money(item.amount,currency) %></td>
+        <td><a data-panel="modal" href="<%= transferUrl(item) %>"><%= t('recordSettlement') %></a></td>
+      </tr><% } %></tbody>
+    </table>
+  <% } %>
+  <% if (transfers.length) { %>
+    <div class="transfer-cards <%= transfers.length > 5 ? 'transfer-mobile' : '' %>">
+      <% for (const item of transfers) { %><article class="transfer-card">
+        <strong><%= outstanding.memberNames.get(item.from) %> → <%= outstanding.memberNames.get(item.to) %></strong>
+        <span><%= money(item.amount,currency) %></span>
+        <a class="button" data-panel="modal" href="<%= transferUrl(item) %>"><%= t('recordSettlement') %></a>
+      </article><% } %>
+    </div>
+  <% } %>
+</section>

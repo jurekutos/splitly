@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 5 · Premium interface
+
+- Reworked the public pages and authenticated shell using Inter, light and dark navy themes, and shared components.
+- Added a persistent collapsible sidebar, mobile bottom navigation, and progressive expense and settlement dialogs.
+- Redesigned the dashboard, expenses, settlements, statistics, group management and account settings. Export uses the existing Statistics workflow.
+- Added scoped list filters, member comparisons, and Phase 5 workflow coverage.
+
 ## Phase 4 · Analytics and exports
 
 - Added dashboard spending trends and category charts.

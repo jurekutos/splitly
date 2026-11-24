@@ -15,7 +15,7 @@
     </details>
   <% } else { const nextTheme = theme === 'dark' ? 'light' : 'dark'; %>
     <span id="theme-label"><%= t('theme') %></span>
-    <button type="submit" name="theme" value="<%= nextTheme %>" aria-labelledby="theme-label theme-target">
+    <button type="submit" name="theme" value="<%= nextTheme %>" aria-labelledby="theme-label theme-target" data-public-theme data-light-label="<%= t('light') %>" data-dark-label="<%= t('dark') %>">
       <span id="theme-target"><%= t(nextTheme) %></span>
     </button>
   <% } %>

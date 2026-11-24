@@ -8,9 +8,9 @@
     </div>
   </div>
   <% const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }); %>
-  <figure class="example">
-    <figcaption><%= t('example') %></figcaption>
-    <h2><%= t('exampleGroup') %></h2>
+  <figure class="example home-preview">
+    <figcaption class="row spread"><span><%= t('example') %></span><span class="currency-tag">EUR</span></figcaption>
+    <div class="row"><span class="category-icon"><%- include('icon',{name:'groups'}) %></span><h2><%= t('exampleGroup') %></h2></div>
     <p><%= t('exampleNote') %></p>
     <dl>
       <div><dt><%= t('exampleExpense') %></dt><dd><%= money.format(64) %></dd></div>
@@ -22,8 +22,9 @@
 <section class="how" id="how">
   <h2><%= t('how') %></h2>
   <div class="grid gap-4 md:grid-cols-3">
-    <% for (const item of ['benefitGroup', 'benefitSplit', 'benefitBalance']) { %>
-      <article class="panel">
+    <% for (const [item, icon] of [['benefitGroup','groups'], ['benefitSplit','expenses'], ['benefitBalance','settlements']]) { %>
+      <article class="panel public-feature">
+        <span class="category-icon"><%- include('icon',{name:icon}) %></span>
         <h3><%= t(item) %></h3>
         <p><%= t(item + 'Text') %></p>
       </article>

@@ -1,58 +1,72 @@
 <% const root = groupPath(currentGroup.id) + '/expenses'; %>
 <% if (screen === 'expenses') { %>
-  <div class="row expense-actions">
-    <a href="<%= root %>/new" class="button primary" data-open-expense>+ <%= t('addExpense') %></a>
-    <a href="<%= root %>/deleted"><%= t('deletedExpenses') %></a>
-  </div>
-  <dialog class="panel expense-dialog" id="quick-expense" aria-labelledby="quick-expense-title">
-    <h2 id="quick-expense-title"><%= t('addExpense') %></h2>
-    <%- include('expense-form', { quick: true }) %>
-  </dialog>
-  <% const filters = listing.values; %>
-  <form method="get" action="<%= root %>" class="panel stack">
-    <div class="form-columns">
+  <% const filters = listing.values;
+     const active = Object.entries(filters).filter(([key,value]) => value && (key !== 'sort' || value !== 'newest'));
+     const pageUrl = (patch) => root + '?' + new URLSearchParams(Object.fromEntries(Object.entries({...filters,...patch}).filter(([,value]) => value)));
+     const display = (key,value) => ['payer','participant'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : value;
+  %>
+  <form method="get" action="<%= root %>" class="panel filter-box">
+    <div class="toolbar">
       <label><%= t('searchExpenses') %><input type="search" name="q" value="<%= filters.q %>" maxlength="120"></label>
-      <label><%= t('month') %><input type="month" name="month" value="<%= filters.month || '' %>"></label>
       <label><%= t('dateFrom') %><input type="date" name="from" value="<%= filters.from || '' %>"></label>
       <label><%= t('dateTo') %><input type="date" name="to" value="<%= filters.to || '' %>"></label>
-      <label><%= t('category') %>
-        <select name="category"><option value=""><%= t('all') %></option>
+      <button><%= t('filter') %></button>
+    </div>
+    <details class="stack">
+      <summary><%- include('icon',{name:'filters'}) %> <%= t('moreFilters') %></summary>
+      <div class="form-columns">
+        <label><%= t('month') %><input type="month" name="month" value="<%= filters.month || '' %>"></label>
+        <label><%= t('category') %><select name="category"><option value=""><%= t('all') %></option>
           <% for (const code of categories) { %><option value="<%= code %>" <%= filters.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
-        </select>
-      </label>
-      <% for (const field of ['payer', 'participant']) { %>
-        <label><%= t(field) %>
-          <select name="<%= field %>"><option value=""><%= t('all') %></option>
-            <% for (const member of members) { %>
-              <option value="<%= member.id %>" <%= filters[field] === String(member.id) ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option>
-            <% } %>
-          </select>
-        </label>
+        </select></label>
+        <% for (const field of ['payer','participant']) { %>
+          <label><%= t(field) %><select name="<%= field %>"><option value=""><%= t('all') %></option>
+          <% for (const member of members) { %><option value="<%= member.id %>" <%= filters[field] === String(member.id) ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · '+t('formerMember') : '' %></option><% } %></select></label>
+        <% } %>
+        <label><%= t('sort') %><select name="sort">
+          <% for (const key of ['newest','oldest','largest','smallest','title']) { %><option value="<%= key %>" <%= filters.sort === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
+        </select></label>
+      </div>
+      <button class="stack"><%= t('filter') %></button>
+    </details>
+    <% if (active.length) { %><div class="chips">
+      <% for (const [key, value] of active) { %>
+        <a class="chip" href="<%= pageUrl({[key]:null}) %>" title="<%= t('removeFilter') %>"><%= display(key,value) %> ×</a>
       <% } %>
-    </div>
-    <div class="row"><button><%= t('filter') %></button><a href="<%= root %>"><%= t('clearFilters') %></a></div>
+      <a class="chip" href="<%= root %>"><%= t('clearFilters') %></a>
+    </div><% } %>
   </form>
-  <section class="panel stack">
-    <% if (!listing.items.length) { %><p><%= t('noExpenses') %></p><% } %>
-    <ul class="expense-list">
+  <div class="row expense-actions"><a href="<%= root %>/deleted"><%= t('deletedExpenses') %></a></div>
+  <% if (!listing.items.length) { %><p class="panel empty-state"><%= t('noExpenses') %></p><% } else { %>
+    <section class="panel data-surface desktop-table">
+      <table class="data-table">
+        <thead><tr><th><%= t('expenseTitle') %></th><th><%= t('category') %></th><th><%= t('expenseDate') %></th><th><%= t('payer') %></th>
+          <th class="amount-cell"><%= t('amount') %></th><th class="amount-cell"><%= t('myShare') %></th></tr></thead>
+        <tbody><% for (const item of listing.items) { %><tr data-record-row>
+          <td><a class="data-title" data-panel="drawer" href="<%= root %>/<%= item.id %>"><span class="category-icon"><%- include('icon',{name:item.category_code}) %></span><%= item.title %></a></td>
+          <td><%= t(item.category_code) %></td><td><time datetime="<%= item.date %>"><%= item.date %></time></td><td><%= item.payer_name %></td>
+          <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td class="amount-cell"><%= money(item.my_share ?? 0,item.currency) %></td>
+        </tr><% } %></tbody>
+      </table>
+    </section>
+    <div class="card-list">
       <% for (const item of listing.items) { %>
-        <li class="row spread">
-          <div><a href="<%= root %>/<%= item.id %>"><strong><%= item.title %></strong></a>
-          <p class="hint"><%= item.date %> · <%= t(item.category_code) %> · <%= item.payer_name %></p></div>
-          <strong><%= money(item.amount_minor, item.currency) %></strong>
-        </li>
+        <a class="mobile-record" data-panel="drawer" href="<%= root %>/<%= item.id %>">
+          <span class="category-icon"><%- include('icon',{name:item.category_code}) %></span>
+          <span><strong><%= item.title %></strong><small><%= item.date %> · <%= item.payer_name %></small></span>
+          <span class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong><small><%= t('myShare') %> · <%= money(item.my_share ?? 0,item.currency) %></small></span>
+        </a>
       <% } %>
-    </ul>
-    <div class="row">
-      <% const pageUrl = (page) => root + '?' + new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), page }); %>
-      <% if (listing.page > 1) { %><a href="<%= pageUrl(listing.page - 1) %>"><%= t('previous') %></a><% } %>
-      <% if (listing.hasMore) { %><a href="<%= pageUrl(listing.page + 1) %>"><%= t('next') %></a><% } %>
     </div>
-  </section>
+  <% } %>
+  <nav class="row pagination" aria-label="<%= t('expenses') %>">
+    <% if (listing.page > 1) { %><a href="<%= pageUrl({page:listing.page-1}) %>"><%= t('previous') %></a><% } %>
+    <% if (listing.hasMore) { %><a href="<%= pageUrl({page:listing.page+1}) %>"><%= t('next') %></a><% } %>
+  </nav>
 <% } else if (screen === 'expenseForm') { %>
-  <section class="panel"><%- include('expense-form', { quick: false }) %></section>
+  <section class="panel"><%- include('expense-form') %></section>
 <% } else if (screen === 'deletedExpenses') { %>
-  <p><a href="<%= root %>"><%= t('expenses') %></a></p>
+  <p><a data-panel-cancel href="<%= root %>"><%= t('expenses') %></a></p>
   <section class="panel stack">
     <% if (!items.length) { %><p><%= t('noExpenses') %></p><% } %>
     <ul class="expense-list"><% for (const item of items) { %>
@@ -61,10 +75,10 @@
   </section>
 <% } else if (screen === 'expenseDetail') { %>
   <div class="row expense-actions">
-    <a class="button primary" href="<%= root %>/<%= expense.id %>/edit"><%= t('editExpense') %></a>
-    <a href="<%= root %>/<%= expense.id %>/history"><%= t('expenseHistory') %></a>
-    <a class="danger" href="<%= root %>/<%= expense.id %>/delete"><%= t('deleteExpense') %></a>
-    <a href="<%= root %>"><%= t('expenses') %></a>
+    <a class="button primary" data-panel-link href="<%= root %>/<%= expense.id %>/edit"><%= t('editExpense') %></a>
+    <a data-panel-link href="<%= root %>/<%= expense.id %>/history"><%= t('expenseHistory') %></a>
+    <a class="danger" data-panel-link href="<%= root %>/<%= expense.id %>/delete"><%= t('deleteExpense') %></a>
+    <a data-panel-cancel href="<%= root %>"><%= t('expenses') %></a>
   </div>
   <section class="panel">
     <h2><%= expense.title %> · <%= money(expense.amount_minor, expense.currency) %></h2>
@@ -84,7 +98,7 @@
     </div>
   </section>
 <% } else if (screen === 'expenseHistory') { %>
-  <div class="row expense-actions"><a href="<%= expense.deleted_at ? root + '/deleted' : root + '/' + expense.id %>"><%= t(expense.deleted_at ? 'deletedExpenses' : 'expenseDetail') %></a></div>
+  <div class="row expense-actions"><a data-panel-link href="<%= expense.deleted_at ? root + '/deleted' : root + '/' + expense.id %>"><%= t(expense.deleted_at ? 'deletedExpenses' : 'expenseDetail') %></a></div>
   <% const byId = new Map(members.map((m) => [m.id, m.name]));
      const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
   %>
@@ -119,7 +133,7 @@
       <input type="hidden" name="version" value="<%= expense.version %>">
       <div class="row">
         <button class="danger" name="confirm" value="yes"><%= t('deleteExpense') %></button>
-        <a href="<%= root %>/<%= expense.id %>"><%= t('cancel') %></a>
+        <a data-panel-link href="<%= root %>/<%= expense.id %>"><%= t('cancel') %></a>
       </div>
     </form>
   </section>

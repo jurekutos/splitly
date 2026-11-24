@@ -1,3 +1,10 @@
+# Phase 5 decisions
+
+- Layout uses EJS, CSS/Tailwind and same-origin JavaScript. Dialogs reuse the authorized server-rendered pages and their forms. The same links work as standalone pages if JavaScript is disabled.
+- Sidebar, group-card layout and optional follow-system theme preferences are browser-local. Existing explicit light/dark and language preferences still use the account database. System mode follows OS changes and keeps the account's stored light/dark choice available.
+- Dashboard spending follows the selected date range. Personal and group debt are all-time figures calculated from the existing ledger. Statistics payer and participant filters apply independently to expenses. Period comparison can use the established calendar comparison or the immediately preceding range of equal length.
+- The redesign uses the existing group, account, expense, settlement and export contracts. No database migration is required.
+
 # Phase 4 decisions
 
 - Analytics read the existing ledger. There is no schema migration. Chart.js is served from the installed package on the same origin. Tables and expandable value lists provide the figures independently of chart rendering.
