@@ -1,0 +1,8 @@
+<%
+  const spec = { type: chartType, labels, series: series.map(({ label, values }) => ({
+    label, values: values.map((amount) => decimalMoney(amount, currentGroup.currency))
+  })), currency: currentGroup.currency };
+%>
+<div class="money-chart" hidden data-money-chart="<%= JSON.stringify(spec) %>">
+  <canvas aria-hidden="true"></canvas>
+</div>

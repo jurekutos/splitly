@@ -1,0 +1,39 @@
+{
+  "name": "splitly",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "migrate": "node --env-file-if-exists=.env src/migrate.js",
+    "build": "tailwindcss -i ./src/styles.css -o ./public/app.css --minify",
+    "prestart": "npm run build",
+    "test": "node --test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "chart.js": "^4.6.2",
+    "ejs": "^3.1.10",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "express-session": "^1.18.2",
+    "helmet": "^8.1.0",
+    "multer": "^2.1.0",
+    "nodemailer": "^10.6.1",
+    "sharp": "^0.35.5",
+    "write-excel-file": "^4.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.6.0",
+    "supertest": "^7.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

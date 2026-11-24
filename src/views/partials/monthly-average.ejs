@@ -1,0 +1,4 @@
+<div class="stack">
+  <strong><%= t('monthlyAverage') %> · <%= money(average.amount, currentGroup.currency) %></strong>
+  <p class="hint"><%= t(average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete') %></p>
+</div>

@@ -1,0 +1,32 @@
+<section class="hero">
+  <div class="hero-copy">
+    <h1><%= t('heroTitle') %></h1>
+    <p><%= t('heroDescription') %></p>
+    <div class="row">
+      <a class="button primary" href="/register"><%= t('register') %></a>
+      <a class="button" href="#how"><%= t('how') %></a>
+    </div>
+  </div>
+  <% const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }); %>
+  <figure class="example">
+    <figcaption><%= t('example') %></figcaption>
+    <h2><%= t('exampleGroup') %></h2>
+    <p><%= t('exampleNote') %></p>
+    <dl>
+      <div><dt><%= t('exampleExpense') %></dt><dd><%= money.format(64) %></dd></div>
+      <div><dt><%= t('exampleShare') %></dt><dd><%= money.format(32) %></dd></div>
+      <div class="example-total"><dt><%= t('exampleBalance') %></dt><dd><%= money.format(32) %></dd></div>
+    </dl>
+  </figure>
+</section>
+<section class="how" id="how">
+  <h2><%= t('how') %></h2>
+  <div class="grid gap-4 md:grid-cols-3">
+    <% for (const item of ['benefitGroup', 'benefitSplit', 'benefitBalance']) { %>
+      <article class="panel">
+        <h3><%= t(item) %></h3>
+        <p><%= t(item + 'Text') %></p>
+      </article>
+    <% } %>
+  </div>
+</section>

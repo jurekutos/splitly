@@ -1,0 +1,95 @@
+<% const base = groupPath(currentGroup.id);
+   const { period } = ledgerView;
+   const currency = currentGroup.currency;
+%>
+<div class="stack">
+  <%- include('ledger-outstanding', { outstanding: ledgerView }) %>
+  <section class="panel">
+    <h2><%= t('periodExpenses') %></h2>
+    <p><%= t('periodExplanation') %></p>
+    <div class="settings-grid stack">
+      <form method="get" action="<%= base %>" class="stack">
+        <label><%= t('month') %><input type="month" name="month" value="<%= period.month %>" required></label>
+        <button><%= t('showMonth') %></button>
+      </form>
+      <form method="get" action="<%= base %>" class="stack">
+        <input type="hidden" name="period" value="custom">
+        <div class="form-columns">
+          <label><%= t('dateFrom') %><input type="date" name="from" value="<%= period.kind === 'custom' ? period.from : '' %>" required></label>
+          <label><%= t('dateTo') %><input type="date" name="to" value="<%= period.kind === 'custom' ? period.to : '' %>" required></label>
+        </div>
+        <button><%= t('showDateRange') %></button>
+      </form>
+    </div>
+    <p class="stack">
+      <% if (period.kind === 'month') {
+        const label = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      %><strong><%= label.format(new Date(period.from + 'T00:00:00Z')) %></strong>
+      <% } else { %><strong><%= period.from %> – <%= period.to %></strong><% } %>
+      <span><%= t('periodSpending') %> · <strong><%= money(ledgerView.total, currency) %></strong></span>
+    </p>
+    <%- include('monthly-average', { average: ledgerView.average }) %>
+    <p class="stack"><a href="<%= base %>/statistics?preset=custom&amp;from=<%= period.from %>&amp;to=<%= period.to %>"><%= t('statistics') %></a></p>
+  </section>
+  <div class="settings-grid">
+    <section class="panel">
+      <h2><%= t('spendingTrend') %></h2>
+      <% if (ledgerView.total > 0n) { %>
+        <%- include('money-chart', { chartType: 'line', labels: ledgerView.trend.map(({ label }) => label),
+          series: [{ label: t('periodSpending'), values: ledgerView.trend.map(({ amount }) => amount) }] }) %>
+        <details class="stack">
+          <summary><%= t('viewValues') %></summary>
+          <ul class="expense-list">
+            <% for (const point of ledgerView.trend) { %><li class="row spread"><span><%= point.label %></span><strong><%= money(point.amount, currency) %></strong></li><% } %>
+          </ul>
+        </details>
+      <% } else { %><p><%= t('noExpenses') %></p><% } %>
+    </section>
+    <section class="panel">
+      <h2><%= t('categoryTotals') %></h2>
+      <% const categories = [...ledgerView.categories].sort(([a], [b]) => t(a).localeCompare(t(b), locale)); %>
+      <% if (categories.length) { %>
+        <%- include('money-chart', { chartType: 'bar', labels: categories.map(([code]) => t(code)),
+          series: [{ label: t('periodSpending'), values: categories.map(([, value]) => value) }] }) %>
+      <% } else { %><p><%= t('noExpenses') %></p><% } %>
+      <ul class="expense-list">
+        <% for (const [category, total] of categories) { %>
+          <li class="row spread"><span><%= t(category) %></span><strong><%= money(total, currency) %></strong></li>
+        <% } %>
+      </ul>
+    </section>
+  </div>
+  <div class="settings-grid">
+    <section class="panel">
+      <h2><%= t('periodNet') %></h2>
+      <p><%= t('periodNetExplanation') %></p>
+      <ul class="expense-list stack">
+        <% for (const member of ledgerView.rowsForPeriod) { %>
+          <li class="row spread">
+            <div><strong><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></strong>
+              <p><%= t('allocatedShare') %> · <%= money(member.share, currency) %></p>
+            </div>
+            <strong>
+              <% if (member.net === 0n) { %><%= t('balanced') %><% } else { %>
+                <%= t(member.net < 0n ? 'owes' : 'toReceive') %> <%= money(member.net < 0n ? -member.net : member.net, currency) %>
+              <% } %>
+            </strong>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+  <section class="panel">
+    <h2><%= t('recentPeriodExpenses') %></h2>
+    <% if (!ledgerView.recent.length) { %><p><%= t('noExpenses') %></p><% } %>
+    <ul class="expense-list stack">
+      <% for (const item of ledgerView.recent) { %>
+        <li class="row spread">
+          <div><a href="<%= base %>/expenses/<%= item.id %>"><strong><%= item.title %></strong></a><p><%= item.date %> · <%= item.payer_name %></p></div>
+          <strong><%= money(item.amount_minor, item.currency) %></strong>
+        </li>
+      <% } %>
+    </ul>
+    <p class="stack"><a href="<%= base %>/expenses?<%= ledgerView.expenseLink %>"><%= t('viewPeriodExpenses') %></a></p>
+  </section>
+  </div>
+</div>

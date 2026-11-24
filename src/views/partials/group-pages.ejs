@@ -1,0 +1,136 @@
+<% if (screen === 'groups') { %>
+  <% if (groupList.length) { %>
+    <ul class="panel stack group-list">
+      <% for (const group of groupList) { %>
+        <li class="row spread">
+          <div><strong><%= group.name %></strong> <span class="hint"><%= group.currency %> · <%= t(group.role) %></span></div>
+          <form method="post" action="/app/groups/switch">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button name="group" value="<%= group.id %>"><%= t('openGroup') %></button>
+          </form>
+        </li>
+      <% } %>
+    </ul>
+  <% } %>
+  <section class="panel">
+    <h2><%= t('createGroup') %></h2>
+    <form method="post" action="/app/groups" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('groupName') %><input name="name" maxlength="80" required></label>
+      <label><%= t('currency') %>
+        <select name="currency"><% for (const currency of currencies) { %>
+          <option value="<%= currency %>" <%= currency === 'EUR' ? 'selected' : '' %>><%= currency %></option>
+        <% } %></select>
+      </label>
+      <button class="primary"><%= t('createGroup') %></button>
+    </form>
+  </section>
+<% } else if (screen === 'groupHome') { %>
+  <section class="panel stack">
+    <div><h2><%= currentGroup.name %></h2><p><%= currentGroup.currency %> · <%= t(currentGroup.role) %></p></div>
+    <div class="row">
+      <a class="button primary" href="<%= groupPath(currentGroup.id) %>/expenses"><%= t('expenses') %></a>
+      <a class="button" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a>
+    </div>
+  </section>
+  <%- include('ledger-dashboard') %>
+<% } else {
+  const base = groupPath(currentGroup.id);
+  const isAdmin = currentGroup.role === 'admin';
+  const expiry = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
+%>
+  <h2><%= currentGroup.name %></h2>
+  <div class="settings-grid">
+    <% if (isAdmin) { %>
+      <section class="panel">
+        <h2><%= t('groupSettings') %></h2>
+        <form method="post" action="<%= base %>/manage" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label><%= t('groupName') %><input name="name" value="<%= currentGroup.name %>" maxlength="80" required></label>
+          <label><%= t('currency') %>
+            <select name="currency"><% for (const currency of currencies) { %>
+              <option value="<%= currency %>" <%= currency === currentGroup.currency ? 'selected' : '' %>><%= currency %></option>
+            <% } %></select>
+          </label>
+          <p class="hint"><%= t('currencyNote') %></p>
+          <button><%= t('save') %></button>
+        </form>
+      </section>
+    <% } %>
+    <section class="panel">
+      <h2><%= t('members') %></h2>
+      <ul class="stack">
+        <% for (const member of members) { %>
+          <li class="member-row">
+            <strong><%= member.name %></strong> · <span><%= t(member.left_at ? 'formerMember' : member.role) %></span>
+            <% if (isAdmin && !member.left_at && member.id !== currentGroup.membership_id) { %>
+              <div class="stack">
+                <form method="post" action="<%= base %>/members/<%= member.id %>/role">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button name="role" value="<%= member.role === 'admin' ? 'member' : 'admin' %>"><%= t(member.role === 'admin' ? 'demote' : 'promote') %></button>
+                </form>
+                <details>
+                  <summary><%= t('removeMember') %></summary>
+                  <form method="post" action="<%= base %>/members/<%= member.id %>/remove" class="stack">
+                    <input type="hidden" name="_csrf" value="<%= csrf %>">
+                    <p><%= t('leaveWarning') %></p><button class="danger" name="confirm" value="yes"><%= t('removeMember') %></button>
+                  </form>
+                </details>
+              </div>
+            <% } %>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+    <% if (isAdmin) { %>
+      <section class="panel">
+        <h2><%= t('invitations') %></h2>
+        <form method="post" action="<%= base %>/invites" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label><%= t('email') %><input name="email" type="email" maxlength="254" required></label>
+          <button name="kind" value="email"><%= t('emailInvite') %></button>
+        </form>
+        <form method="post" action="<%= base %>/invites" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button name="kind" value="link"><%= t('createInviteLink') %></button>
+        </form>
+        <% if (inviteUrl) { %>
+          <label class="stack"><%= t('shareInviteLink') %><input type="url" readonly value="<%= inviteUrl %>"></label>
+        <% } %>
+        <p class="hint stack"><%= t('inviteNote') %></p>
+        <ul class="stack">
+          <% for (const invite of invitations) { %>
+            <li class="member-row row spread">
+              <span><%= invite.recipient_email || t('inviteLink') %> · <%= expiry.format(invite.expires_at) %></span>
+              <form method="post" action="<%= base %>/invites/<%= invite.id %>/revoke">
+                <input type="hidden" name="_csrf" value="<%= csrf %>"><button><%= t('revokeInvite') %></button>
+              </form>
+            </li>
+          <% } %>
+        </ul>
+      </section>
+    <% } %>
+    <section class="panel">
+      <h2><%= t('leaveGroup') %></h2>
+      <details>
+        <summary><%= t('leaveGroup') %></summary>
+        <form method="post" action="<%= base %>/leave" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <p><%= t('leaveWarning') %></p>
+          <button class="danger" name="confirm" value="yes"><%= t('leaveGroup') %></button>
+        </form>
+      </details>
+      <% if (isAdmin) { %>
+        <details class="stack">
+          <summary><%= t('deleteGroup') %></summary>
+          <form method="post" action="<%= base %>/delete" class="stack">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <p><%= t('deleteGroupWarning') %></p>
+            <label><%= t('confirmGroupName') %><input name="confirm" maxlength="80" required></label>
+            <button class="danger"><%= t('deleteGroup') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+  </div>
+<% } %>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="<%= locale %>" data-theme="<%= theme %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= t(title) %> · Splitly</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <a class="skip" href="#main"><%= t('skip') %></a>
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a class="brand" href="<%= user ? '/app' : '/' %>"><span class="brand-icon" aria-hidden="true">S</span>Splitly</a>
+      <div class="row header-actions">
+      <% if (!user) { %>
+        <nav class="row" aria-label="<%= t('navigation') %>">
+          <a href="/login"><%= t('login') %></a>
+          <a class="button primary" href="/register"><%= t('register') %></a>
+        </nav>
+      <% } else { %>
+        <div class="row">
+          <a class="avatar" href="/app/settings" aria-label="<%= t('settings') %>">
+            <% if (user.has_avatar) { %><img src="/app/settings/avatar" alt=""><% } else { %><%= initials %><% } %>
+          </a>
+          <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button><%= t('logout') %></button></form>
+        </div>
+      <% } %>
+      <% if (csrf && !token) { %><%- include('partials/preferences', { control: 'language' }) %><% } %>
+      </div>
+    </div>
+  </header>
+  <% if (privatePage) { %>
+    <div class="frame shell">
+      <aside>
+        <% if (groupList.length) { %>
+          <details class="group-picker">
+            <summary class="group-switch">
+              <span class="group-switch-text">
+                <span class="group-switch-label"><%= t('groups') %></span>
+                <strong><%= currentGroup?.name || t('noGroup') %></strong>
+              </span>
+              <span class="group-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="group-options">
+              <form method="post" action="/app/groups/switch">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <% for (const group of groupList) { %>
+                  <button type="submit" name="group" value="<%= group.id %>" <% if (group.id === currentGroup?.id) { %>aria-current="true"<% } %>>
+                    <span><%= group.name %></span>
+                    <% if (group.id === currentGroup?.id) { %><span class="group-check" aria-hidden="true">✓</span><% } %>
+                  </button>
+                <% } %>
+              </form>
+            </div>
+          </details>
+        <% } else { %><a class="group-switch" href="/app/groups"><%= t('noGroup') %></a><% } %>
+        <nav class="side-nav" aria-label="<%= t('navigation') %>">
+          <% for (const item of ['dashboard', 'expenses', 'settlements', 'statistics', 'groups', 'settings']) {
+            const href = item === 'dashboard' ? (currentGroup ? groupPath(currentGroup.id) : '/app') :
+              ['expenses', 'settlements', 'statistics'].includes(item) && currentGroup ? groupPath(currentGroup.id) + '/' + item : '/app/' + item;
+          %>
+            <a href="<%= href %>" <% if (item === title || (item === 'settlements' && screen.startsWith('settlement')) || (item === 'statistics' && screen === 'export')) { %>aria-current="page"<% } %>><%= t(item) %></a>
+          <% } %>
+        </nav>
+      </aside>
+      <main id="main" tabindex="-1">
+        <%- include('partials/feedback') %>
+        <h1><%= t(title) %></h1>
+        <% if (screen === 'dashboard') { %>
+          <section class="panel onboarding">
+            <h2><%= t('onboard') %></h2>
+            <p><%= t('onboardText') %></p>
+            <a class="button primary stack" href="/app/groups"><%= t('createGroup') %></a>
+          </section>
+        <% } else if (['groups', 'group', 'groupHome'].includes(screen)) { %>
+          <%- include('partials/group-pages') %>
+        <% } else if (['expenses', 'expenseDetail', 'expenseForm', 'expenseHistory', 'expenseDelete', 'deletedExpenses'].includes(screen)) { %>
+          <%- include('partials/expense-pages') %>
+          <% if (['expenses', 'expenseForm'].includes(screen)) { %><script src="/assets/expenses.js" defer></script><% } %>
+        <% } else if (['settlementList', 'settlementForm', 'settlementDetail', 'settlementHistory', 'settlementReverse'].includes(screen)) { %>
+          <%- include('partials/settlements') %>
+        <% } else if (['statistics', 'export'].includes(screen)) { %>
+          <%- include('partials/statistics') %>
+        <% } else if (screen === 'settings') { %>
+          <%- include('partials/settings') %>
+        <% } else if (screen === 'placeholder') { %>
+          <section class="panel"><p><%= t('placeholder') %></p></section>
+        <% } %>
+      </main>
+    </div>
+  <% } else { %>
+    <main class="frame content" id="main" tabindex="-1">
+      <%- include('partials/feedback') %>
+      <% if (screen === 'home') { %>
+        <%- include('partials/home') %>
+      <% } else if (screen === 'auth') { %>
+        <%- include('partials/auth') %>
+      <% } else if (screen === 'invite') { %>
+        <%- include('partials/invite') %>
+      <% } else { %>
+        <article class="panel reading">
+          <h1><%= t(title) %></h1>
+          <% if (screen === 'public') { %>
+            <% if (title === 'privacy' || title === 'terms') { %><p class="notice"><%= t('legalDraft') %></p><% } %>
+            <p><%= t(title + 'Text') %></p>
+            <% if (title === 'contact') { %>
+              <% if (contactEmail) { %><a href="mailto:<%= contactEmail %>"><%= contactEmail %></a>
+              <% } else { %><p><%= t('contactPending') %></p><% } %>
+            <% } %>
+          <% } %>
+        </article>
+      <% } %>
+    </main>
+  <% } %>
+  <footer class="site-footer">
+    <div class="frame footer-inner">
+      <nav class="row" aria-label="Splitly">
+        <% for (const item of ['about', 'contact', 'privacy', 'terms']) { %>
+          <a href="/<%= item %>"><%= t(item) %></a>
+        <% } %>
+      </nav>
+      <% if (csrf && !token) { %><%- include('partials/preferences', { control: 'theme' }) %><% } %>
+    </div>
+  </footer>
+  <% if (['groupHome', 'statistics'].includes(screen)) { %>
+    <script src="/assets/chart.umd.min.js" defer></script>
+    <script src="/assets/charts.js" defer></script>
+  <% } %>
+</body>
+</html>

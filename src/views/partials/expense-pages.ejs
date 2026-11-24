@@ -1,0 +1,126 @@
+<% const root = groupPath(currentGroup.id) + '/expenses'; %>
+<% if (screen === 'expenses') { %>
+  <div class="row expense-actions">
+    <a href="<%= root %>/new" class="button primary" data-open-expense>+ <%= t('addExpense') %></a>
+    <a href="<%= root %>/deleted"><%= t('deletedExpenses') %></a>
+  </div>
+  <dialog class="panel expense-dialog" id="quick-expense" aria-labelledby="quick-expense-title">
+    <h2 id="quick-expense-title"><%= t('addExpense') %></h2>
+    <%- include('expense-form', { quick: true }) %>
+  </dialog>
+  <% const filters = listing.values; %>
+  <form method="get" action="<%= root %>" class="panel stack">
+    <div class="form-columns">
+      <label><%= t('searchExpenses') %><input type="search" name="q" value="<%= filters.q %>" maxlength="120"></label>
+      <label><%= t('month') %><input type="month" name="month" value="<%= filters.month || '' %>"></label>
+      <label><%= t('dateFrom') %><input type="date" name="from" value="<%= filters.from || '' %>"></label>
+      <label><%= t('dateTo') %><input type="date" name="to" value="<%= filters.to || '' %>"></label>
+      <label><%= t('category') %>
+        <select name="category"><option value=""><%= t('all') %></option>
+          <% for (const code of categories) { %><option value="<%= code %>" <%= filters.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
+        </select>
+      </label>
+      <% for (const field of ['payer', 'participant']) { %>
+        <label><%= t(field) %>
+          <select name="<%= field %>"><option value=""><%= t('all') %></option>
+            <% for (const member of members) { %>
+              <option value="<%= member.id %>" <%= filters[field] === String(member.id) ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option>
+            <% } %>
+          </select>
+        </label>
+      <% } %>
+    </div>
+    <div class="row"><button><%= t('filter') %></button><a href="<%= root %>"><%= t('clearFilters') %></a></div>
+  </form>
+  <section class="panel stack">
+    <% if (!listing.items.length) { %><p><%= t('noExpenses') %></p><% } %>
+    <ul class="expense-list">
+      <% for (const item of listing.items) { %>
+        <li class="row spread">
+          <div><a href="<%= root %>/<%= item.id %>"><strong><%= item.title %></strong></a>
+          <p class="hint"><%= item.date %> · <%= t(item.category_code) %> · <%= item.payer_name %></p></div>
+          <strong><%= money(item.amount_minor, item.currency) %></strong>
+        </li>
+      <% } %>
+    </ul>
+    <div class="row">
+      <% const pageUrl = (page) => root + '?' + new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), page }); %>
+      <% if (listing.page > 1) { %><a href="<%= pageUrl(listing.page - 1) %>"><%= t('previous') %></a><% } %>
+      <% if (listing.hasMore) { %><a href="<%= pageUrl(listing.page + 1) %>"><%= t('next') %></a><% } %>
+    </div>
+  </section>
+<% } else if (screen === 'expenseForm') { %>
+  <section class="panel"><%- include('expense-form', { quick: false }) %></section>
+<% } else if (screen === 'deletedExpenses') { %>
+  <p><a href="<%= root %>"><%= t('expenses') %></a></p>
+  <section class="panel stack">
+    <% if (!items.length) { %><p><%= t('noExpenses') %></p><% } %>
+    <ul class="expense-list"><% for (const item of items) { %>
+      <li><a href="<%= root %>/<%= item.id %>/history"><%= item.title %></a> · <%= item.date %></li>
+    <% } %></ul>
+  </section>
+<% } else if (screen === 'expenseDetail') { %>
+  <div class="row expense-actions">
+    <a class="button primary" href="<%= root %>/<%= expense.id %>/edit"><%= t('editExpense') %></a>
+    <a href="<%= root %>/<%= expense.id %>/history"><%= t('expenseHistory') %></a>
+    <a class="danger" href="<%= root %>/<%= expense.id %>/delete"><%= t('deleteExpense') %></a>
+    <a href="<%= root %>"><%= t('expenses') %></a>
+  </div>
+  <section class="panel">
+    <h2><%= expense.title %> · <%= money(expense.amount_minor, expense.currency) %></h2>
+    <p><%= expense.date %> · <%= t(expense.category_code) %> · <%= t('payer') %> <%= expense.payer_name %></p>
+    <% if (expense.description) { %><p class="expense-memo"><%= expense.description %></p><% } %>
+    <div class="stack">
+      <h3><%= t('participants') %> · <%= t(expense.split_method) %></h3>
+      <ul class="expense-list"><% for (const share of expense.allocations) { %>
+        <li class="row spread"><span><%= share.name %></span><strong><%= money(share.amount_minor, expense.currency) %></strong></li>
+      <% } %></ul>
+      <% if (expense.receipts.length) { %>
+        <h3><%= t('receipts') %></h3>
+        <ul><% for (const receipt of expense.receipts) { %>
+          <li><a href="<%= root %>/<%= expense.id %>/receipts/<%= receipt.storage_key %>"><%= receipt.original_filename %></a></li>
+        <% } %></ul>
+      <% } %>
+    </div>
+  </section>
+<% } else if (screen === 'expenseHistory') { %>
+  <div class="row expense-actions"><a href="<%= expense.deleted_at ? root + '/deleted' : root + '/' + expense.id %>"><%= t(expense.deleted_at ? 'deletedExpenses' : 'expenseDetail') %></a></div>
+  <% const byId = new Map(members.map((m) => [m.id, m.name]));
+     const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
+  %>
+  <div class="stack">
+    <% for (const event of history) { %>
+      <article class="panel">
+        <h2><%= t('audit_' + event.action) %></h2>
+        <p><%= event.actor_name %> · <%= timestamp.format(event.at) %></p>
+        <div class="settings-grid stack">
+          <% for (const side of ['before', 'after']) { const value = event[side]; if (!value) continue; %>
+            <div class="stack">
+              <h3><%= t(side) %></h3>
+              <strong><%= value.title %> · <%= money(value.amountMinor, value.currency) %></strong>
+              <p><%= value.date %> · <%= t(value.category) %> · <%= t(value.splitMethod) %></p>
+              <p><%= t('payer') %> · <%= byId.get(value.payerMembershipId) %></p>
+              <% if (value.description) { %><p class="expense-memo"><%= value.description %></p><% } %>
+              <ul><% for (const share of value.allocations) { %><li><%= byId.get(share.membershipId) %> · <%= money(share.amountMinor, value.currency) %></li><% } %></ul>
+              <p><%= t('receipts') %> · <%= value.receipts.length %></p>
+              <% if (value.deletedAt) { %><p><%= t('audit_delete') %></p><% } %>
+            </div>
+          <% } %>
+        </div>
+      </article>
+    <% } %>
+  </div>
+<% } else if (screen === 'expenseDelete') { %>
+  <section class="panel">
+    <h2><%= expense.title %></h2>
+    <p><%= t('deleteExpenseWarning') %></p>
+    <form method="post" action="<%= root %>/<%= expense.id %>/delete" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="version" value="<%= expense.version %>">
+      <div class="row">
+        <button class="danger" name="confirm" value="yes"><%= t('deleteExpense') %></button>
+        <a href="<%= root %>/<%= expense.id %>"><%= t('cancel') %></a>
+      </div>
+    </form>
+  </section>
+<% } %>

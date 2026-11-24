@@ -1,0 +1,211 @@
+import { InputError } from "./audit.js";
+import { today, validDate } from "./expenses.js";
+import { monthRange, monthlyAverage, spendingChart } from "./report-periods.js";
+
+export function expensePeriod(query) {
+  const currentMonth = today().slice(0, 7);
+  if (query.period === "custom") {
+    if (
+      !validDate(query.from) ||
+      !validDate(query.to) ||
+      query.from > query.to
+    ) {
+      throw new InputError("filterError");
+    }
+    return {
+      kind: "custom",
+      month: currentMonth,
+      from: query.from,
+      to: query.to,
+    };
+  }
+  const month = query.month ?? currentMonth;
+  if (typeof month !== "string" || !validDate(month + "-01"))
+    throw new InputError("filterError");
+  const [year, monthNumber] = month.split("-").map(Number);
+  return { kind: "month", month, ...monthRange(year, monthNumber - 1) };
+}
+
+function add(map, id, amount) {
+  map.set(id, (map.get(id) ?? 0n) + amount);
+}
+
+export function suggestedTransfers(balances) {
+  const debtors = [];
+  const creditors = [];
+  for (const [id, net] of balances) {
+    if (net < 0n) debtors.push({ id, amount: -net });
+    if (net > 0n) creditors.push({ id, amount: net });
+  }
+  const largestFirst = (a, b) =>
+    a.amount === b.amount ? a.id - b.id : a.amount > b.amount ? -1 : 1;
+  debtors.sort(largestFirst);
+  creditors.sort(largestFirst);
+  const suggestions = [];
+  let debtor = 0;
+  let creditor = 0;
+  while (debtor < debtors.length && creditor < creditors.length) {
+    const sender = debtors[debtor];
+    const recipient = creditors[creditor];
+    const amount =
+      sender.amount < recipient.amount ? sender.amount : recipient.amount;
+    suggestions.push({ from: sender.id, to: recipient.id, amount });
+    sender.amount -= amount;
+    recipient.amount -= amount;
+    if (sender.amount === 0n) debtor++;
+    if (recipient.amount === 0n) creditor++;
+  }
+  if (debtor !== debtors.length || creditor !== creditors.length)
+    throw new Error("Ledger is out of balance");
+  return suggestions;
+}
+
+export function ledgerService(db, groups, expenses) {
+  const expenseEntries = (
+    dateFilter = "",
+  ) => `SELECT e.payer_membership_id AS member_id, e.amount_minor AS amount, e.category_code AS category, e.date
+      FROM expenses e WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter}
+    UNION ALL
+    SELECT a.membership_id, -a.amount_minor, NULL, e.date
+      FROM expense_allocations a JOIN expenses e ON e.group_id = a.group_id AND e.id = a.expense_id
+      WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter}`;
+  const allEntriesSql =
+    expenseEntries() +
+    `
+    UNION ALL
+    SELECT sender_membership_id, amount_minor, NULL, date FROM settlements
+      WHERE group_id = ? AND reversed_at IS NULL AND id <> ?
+    UNION ALL
+    SELECT recipient_membership_id, -amount_minor, NULL, date FROM settlements
+      WHERE group_id = ? AND reversed_at IS NULL AND id <> ?`;
+  const allEntries = db.prepare(allEntriesSql);
+  const orderedEntries = db.prepare(
+    `SELECT member_id, amount, date FROM (${allEntriesSql}) WHERE date <= ? ORDER BY date`,
+  );
+  const periodEntries = db.prepare(
+    expenseEntries(" AND e.date BETWEEN ? AND ?"),
+  );
+
+  function allTime(groupId, excludedSettlement = 0) {
+    const balances = new Map();
+    // A positive net is a receivable. A payment increases its sender's net and decreases its recipient's.
+    for (const { member_id, amount } of allEntries.iterate(
+      groupId,
+      groupId,
+      groupId,
+      excludedSettlement,
+      groupId,
+      excludedSettlement,
+    )) {
+      add(balances, member_id, BigInt(amount));
+    }
+    return balances;
+  }
+
+  function balanceEvolution(groupId, buckets, member) {
+    const balances = new Map();
+    let receivables = 0n;
+    const entries = orderedEntries.iterate(
+      groupId,
+      groupId,
+      groupId,
+      0,
+      groupId,
+      0,
+      buckets.at(-1).to,
+    );
+    try {
+      let event = entries.next();
+      return buckets.map(({ label, to }) => {
+        while (!event.done && event.value.date <= to) {
+          const { member_id, amount } = event.value;
+          const before = balances.get(member_id) ?? 0n;
+          const after = before + BigInt(amount);
+          balances.set(member_id, after);
+          receivables +=
+            (after > 0n ? after : 0n) - (before > 0n ? before : 0n);
+          event = entries.next();
+        }
+        return {
+          label,
+          amount: member ? (balances.get(member) ?? 0n) : receivables,
+        };
+      });
+    } finally {
+      entries.return?.();
+    }
+  }
+
+  function overview(groupId) {
+    const balances = allTime(groupId);
+    const members = groups.allMembers(groupId);
+    return {
+      rows: members
+        .filter((member) => !member.left_at || balances.get(member.id))
+        .map((member) => ({ ...member, net: balances.get(member.id) ?? 0n })),
+      suggestions: suggestedTransfers(balances),
+      memberNames: new Map(members.map(({ id, name }) => [id, name])),
+    };
+  }
+
+  function dashboard(groupId, query) {
+    const period = expensePeriod(query);
+    const range = {
+      from: period.from,
+      to: period.kind === "custom" ? period.to : undefined,
+      month: period.kind === "month" ? period.month : undefined,
+    };
+    const recent = expenses.list(groupId, range).items.slice(0, 6);
+    const net = new Map();
+    const shares = new Map();
+    const categories = new Map();
+    const daily = new Map();
+    let total = 0n;
+    for (const { member_id, amount, category, date } of periodEntries.iterate(
+      groupId,
+      period.from,
+      period.to,
+      groupId,
+      period.from,
+      period.to,
+    )) {
+      const minor = BigInt(amount);
+      add(net, member_id, minor);
+      if (category) {
+        add(categories, category, minor);
+        add(daily, date, minor);
+        total += minor;
+      } else {
+        add(shares, member_id, -minor);
+      }
+    }
+    const rows = groups
+      .allMembers(groupId)
+      .filter((member) => !member.left_at || net.has(member.id))
+      .map((member) => ({
+        ...member,
+        share: shares.get(member.id) ?? 0n,
+        net: net.get(member.id) ?? 0n,
+      }));
+    const expenseLink = new URLSearchParams(
+      Object.entries(range).filter(([, value]) => value !== undefined),
+    ).toString();
+    return {
+      ...overview(groupId),
+      period,
+      recent,
+      rowsForPeriod: rows,
+      total,
+      average: monthlyAverage(total, period),
+      categories,
+      trend: spendingChart(
+        [...daily].sort().map(([date, amount]) => ({ date, amount })),
+        period.from,
+        period.to,
+      ),
+      expenseLink,
+    };
+  }
+
+  return { allTime, overview, dashboard, balanceEvolution };
+}

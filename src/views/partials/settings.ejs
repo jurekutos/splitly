@@ -1,0 +1,54 @@
+<div class="settings-grid">
+  <section class="panel">
+    <h2><%= t('profile') %></h2>
+    <form class="stack" method="post" action="/app/settings/name">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('name') %><input name="name" value="<%= user.name %>" autocomplete="name" maxlength="80" required></label>
+      <button><%= t('save') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2><%= t('email') %></h2>
+    <p><%= t('emailHelp') %></p>
+    <form class="stack" method="post" action="/app/settings/email">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('email') %><input name="email" type="email" value="<%= user.email %>" autocomplete="email" maxlength="254" required></label>
+      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <button><%= t('save') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2><%= t('password') %></h2>
+    <form class="stack" method="post" action="/app/settings/password">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label><%= t('newPassword') %><input name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required></label>
+      <p class="hint" id="password-help"><%= t('passwordRule') %></p>
+      <button><%= t('save') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2><%= t('photo') %></h2>
+    <form class="stack" method="post" enctype="multipart/form-data" action="/app/settings/avatar">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('photo') %><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help" required></label>
+      <p class="hint" id="photo-help"><%= t('photoHelp') %></p>
+      <button><%= t('save') %></button>
+    </form>
+    <% if (user.has_avatar) { %>
+      <form class="stack" method="post" action="/app/settings/avatar/remove">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button><%= t('photoRemove') %></button>
+      </form>
+    <% } %>
+  </section>
+  <section class="panel">
+    <h2><%= t('delete') %></h2>
+    <p><%= t('deleteWarning') %></p>
+    <form class="stack" method="post" action="/app/settings/delete">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><%= t('confirmEmail') %><input name="confirmation" type="email" autocomplete="off" required></label>
+      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <button class="danger"><%= t('delete') %></button>
+    </form>
+  </section>
+</div>

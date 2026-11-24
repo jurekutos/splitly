@@ -1,0 +1,363 @@
+import { Router } from "express";
+import { InputError, positiveId } from "./audit.js";
+import { expenseService, today } from "./expenses.js";
+import { groupService, inviteHash } from "./groups.js";
+import { currencies, decimalString, moneyLabel, precision } from "./money.js";
+import { receiptUpload, sanitizeReceipts } from "./receipts.js";
+import { locales } from "./i18n.js";
+import { ledgerService } from "./ledger.js";
+import { settlementService } from "./settlements.js";
+import { mountSettlements } from "./settlement-routes.js";
+import { statisticsService } from "./statistics.js";
+import { exportService } from "./exports.js";
+import { mountStatistics } from "./statistics-routes.js";
+
+export function groupPath(id) {
+  return "/app/groups/" + id;
+}
+
+export function isReceiptUpload(req) {
+  return (
+    /^\/app\/groups\/[1-9]\d*\/expenses(?:\/[1-9]\d*\/edit)?$/.test(req.path) &&
+    req.is("multipart/form-data")
+  );
+}
+
+function render(res, screen, title, props = {}) {
+  return res.render("page", { screen, title, ...props });
+}
+
+export function mountGroups(
+  app,
+  { db, context, limit, deliver, config, requireUser },
+) {
+  const groups = groupService(db);
+  const expenses = expenseService(db, groups);
+  const ledger = ledgerService(db, groups, expenses);
+  const settlements = settlementService(db, groups, ledger);
+  const statistics = statisticsService(db, groups, ledger, expenses.categories);
+  const exportData = exportService(db, groups);
+  const router = Router({ caseSensitive: true, strict: true });
+  const ctx = (req) => ({ actor: req.user.id, requestId: req.requestId });
+
+  function saveInvitation(req, res, next) {
+    if (req.query.token !== undefined) {
+      const hash = inviteHash(req.query.token);
+      if (!hash || !groups.inviteAvailable(hash))
+        return render(res.status(404), "message", "invalidInvite");
+      req.session.invitation = hash;
+      if (!req.user && locales.includes(req.query.lang))
+        req.session.locale = req.query.lang;
+      return res.redirect(303, "/invite");
+    }
+    next();
+  }
+  app.get("/invite", limit(90), saveInvitation, (req, res) => {
+    if (!groups.inviteAvailable(req.session.invitation))
+      return render(res.status(404), "message", "invalidInvite");
+    return render(res, "invite", "joinGroup");
+  });
+  app.post("/invite/dismiss", (req, res) => {
+    delete req.session.invitation;
+    res.redirect(303, "/");
+  });
+  app.post("/invite", limit(30), requireUser, (req, res) => {
+    try {
+      const groupId = groups.accept(ctx(req), req.session.invitation);
+      delete req.session.invitation;
+      res.redirect(303, groupPath(groupId));
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      render(res.status(error.status), "invite", "joinGroup", {
+        error: error.message,
+      });
+    }
+  });
+
+  router.use((req, res, next) => {
+    const groupList = groups.list(req.user.id);
+    Object.assign(res.locals, {
+      groupList,
+      currentGroup: groups.selected(req.user.id, groupList),
+      currencies,
+      groupPath,
+      decimalMoney: (amount, currency) =>
+        decimalString(amount, precision(currency)),
+      money: (amount, currency) =>
+        moneyLabel(amount, currency, res.locals.locale),
+    });
+    next();
+  });
+  router.get("/", (req, res) => {
+    if (
+      req.session.invitation &&
+      groups.inviteAvailable(req.session.invitation)
+    )
+      return res.redirect(303, "/invite");
+    const group = res.locals.currentGroup;
+    if (group) return res.redirect(303, groupPath(group.id));
+    return render(res, "dashboard", "dashboard");
+  });
+  for (const destination of ["/expenses", "/settlements", "/statistics"]) {
+    router.get(destination, (_req, res) => {
+      const group = res.locals.currentGroup;
+      return res.redirect(
+        303,
+        group ? groupPath(group.id) + destination : "/app/groups",
+      );
+    });
+  }
+  router.get("/groups", (_req, res) => render(res, "groups", "groups"));
+  router.post("/groups", (req, res) =>
+    res.redirect(303, groupPath(groups.create(ctx(req), req.body))),
+  );
+  router.post("/groups/switch", (req, res) =>
+    res.redirect(303, groupPath(groups.select(req.user.id, req.body.group))),
+  );
+
+  const scoped = Router({
+    mergeParams: true,
+    caseSensitive: true,
+    strict: true,
+  });
+  for (const interval of ["/invites", "/invites/:inviteId/revoke"])
+    scoped.post(interval, limit(25));
+  router.use(
+    "/groups/:groupId",
+    (req, res, next) => {
+      const group = groups.requireGroup(req.user.id, req.params.groupId);
+      req.group = group;
+      res.locals.currentGroup = group;
+      next();
+    },
+    scoped,
+  );
+  const id = (req) => req.group.id;
+  const base = (req) => groupPath(id(req));
+  const groupBack = (req, res) => res.redirect(303, base(req) + "/manage");
+  const expenseBack = (req, res) => res.redirect(303, base(req) + "/expenses");
+  const groupPage = (req, res, error, status = 200) => {
+    const share = req.session.sharedInvitation;
+    const inviteUrl =
+      share?.groupId === id(req) && req.group.role === "admin"
+        ? share.url
+        : null;
+    if (inviteUrl) delete req.session.sharedInvitation;
+    return render(res.status(status), "group", "manageGroup", {
+      members: groups.allMembers(id(req)),
+      invitations:
+        req.group.role === "admin" ? groups.invitations(id(req)) : [],
+      inviteUrl,
+      error,
+    });
+  };
+
+  mountSettlements(scoped, { ledger, settlements, ctx, base, render });
+  mountStatistics(scoped, {
+    db,
+    groups,
+    statistics,
+    exportData,
+    render,
+    limit,
+    categories: expenses.categories,
+  });
+  scoped.get("/manage", (req, res) => groupPage(req, res, null));
+  scoped.post("/manage", (req, res) => {
+    groups.update(ctx(req), id(req), req.body);
+    groupBack(req, res);
+  });
+  scoped.post("/leave", (req, res) => {
+    if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
+    groups.leave(ctx(req), id(req), null);
+    res.redirect(303, "/app/groups");
+  });
+  scoped.post("/delete", (req, res) => {
+    groups.remove(ctx(req), id(req), req.body.confirm);
+    res.redirect(303, "/app/groups");
+  });
+  scoped.post("/members/:memberId/role", (req, res) => {
+    groups.changeRole(
+      ctx(req),
+      id(req),
+      positiveId(req.params.memberId),
+      req.body.role,
+    );
+    groupBack(req, res);
+  });
+  scoped.post("/members/:memberId/remove", (req, res) => {
+    const memberId = positiveId(req.params.memberId);
+    if (!memberId) throw new InputError("notFound", 404);
+    if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
+    groups.leave(ctx(req), id(req), memberId);
+    res.redirect(
+      303,
+      memberId === req.group.membership_id
+        ? "/app/groups"
+        : base(req) + "/manage",
+    );
+  });
+  scoped.post("/invites", (req, res) => {
+    const invite = groups.invite(ctx(req), id(req), req.body);
+    if (invite.email) {
+      deliver({ ...invite, purpose: "invite" });
+      req.session.notice = "invitationQueued";
+    } else {
+      const url = new URL("/invite", config.origin);
+      url.searchParams.set("token", invite.token);
+      req.session.sharedInvitation = { groupId: id(req), url: url.href };
+    }
+    groupBack(req, res);
+  });
+  scoped.post("/invites/:inviteId/revoke", (req, res) => {
+    groups.revoke(ctx(req), id(req), positiveId(req.params.inviteId));
+    groupBack(req, res);
+  });
+
+  function expenseView(req, res, previous = null, error = null, status = 200) {
+    const form = expenses.form(req.group, req.user.id, previous);
+    if (req.method === "POST" && req.body && status !== 409) {
+      const fields = req.body;
+      const ids = new Set([fields.participants].flat().map(positiveId));
+      for (const member of form.participants) {
+        member.selected = ids.has(member.id);
+        const share = fields["share_" + member.id];
+        member.share = typeof share === "string" ? share : "";
+      }
+      const text = (key, fallback = "") =>
+        typeof fields[key] === "string" ? fields[key] : fallback;
+      Object.assign(form, {
+        amount: text("amount"),
+        date: text("date", today()),
+        payer: positiveId(fields.payer),
+        method: expenses.methods.includes(fields.method)
+          ? fields.method
+          : "equal",
+        titleValue: text("title"),
+        descriptionValue: text("description"),
+        categoryValue: text("category"),
+      });
+    }
+    render(
+      res.status(status),
+      "expenseForm",
+      previous ? "editExpense" : "addExpense",
+      {
+        form,
+        categories: expenses.categories,
+        places: precision(req.group.currency),
+        error,
+      },
+    );
+  }
+  scoped.get("/expenses", (req, res) =>
+    render(res, "expenses", "expenses", {
+      listing: expenses.list(id(req), req.query),
+      form: expenses.form(req.group, req.user.id),
+      places: precision(req.group.currency),
+      categories: expenses.categories,
+      members: groups.allMembers(id(req)),
+    }),
+  );
+  scoped.get("/expenses/new", (req, res) => expenseView(req, res));
+  scoped.get("/expenses/deleted", (req, res) =>
+    render(res, "deletedExpenses", "deletedExpenses", {
+      items: expenses.deleted(id(req)),
+    }),
+  );
+  scoped.get("/expenses/:expenseId", (req, res) =>
+    render(res, "expenseDetail", "expenseDetail", {
+      expense: expenses.find(id(req), req.params.expenseId),
+    }),
+  );
+  scoped.get("/expenses/:expenseId/edit", (req, res) =>
+    expenseView(req, res, expenses.find(id(req), req.params.expenseId)),
+  );
+  scoped.get("/expenses/:expenseId/history", (req, res) =>
+    render(res, "expenseHistory", "expenseHistory", {
+      ...expenses.history(id(req), positiveId(req.params.expenseId)),
+      members: groups.allMembers(id(req)),
+    }),
+  );
+  scoped.get("/expenses/:expenseId/receipts/:key", (req, res) => {
+    const file = expenses.receipt(
+      id(req),
+      positiveId(req.params.expenseId),
+      req.params.key,
+    );
+    if (!file) throw new InputError("notFound", 404);
+    const downloadName =
+      file.mime === "image/webp"
+        ? file.original_filename.replace(/\.[^.]+$/, ".webp")
+        : file.original_filename;
+    res
+      .attachment(downloadName)
+      .type(file.mime)
+      .set("Content-Security-Policy", "sandbox")
+      .send(Buffer.from(file.content));
+  });
+  scoped.get("/expenses/:expenseId/delete", (req, res) =>
+    render(res, "expenseDelete", "deleteExpense", {
+      expense: expenses.find(id(req), req.params.expenseId),
+    }),
+  );
+  scoped.post("/expenses/:expenseId/delete", (req, res) => {
+    if (req.body.confirm !== "yes") throw new InputError("confirmExpenseError");
+    expenses.remove(
+      ctx(req),
+      id(req),
+      positiveId(req.params.expenseId),
+      req.body.version,
+    );
+    expenseBack(req, res);
+  });
+
+  function captureUpload(req, res, next) {
+    if (!req.is("multipart/form-data")) return next();
+    receiptUpload(req, res, (error) => {
+      if (!error) return context.checkCsrf(req, res, next);
+      const previous = req.params.expenseId
+        ? expenses.find(id(req), req.params.expenseId)
+        : null;
+      return expenseView(req, res, previous, "receiptError", 422);
+    });
+  }
+  async function saveExpense(req, res) {
+    const previous = req.params.expenseId
+      ? expenses.find(id(req), req.params.expenseId)
+      : null;
+    try {
+      const files = await sanitizeReceipts(req.files || []);
+      const expenseId = expenses.save(
+        ctx(req),
+        id(req),
+        previous?.id ?? null,
+        req.body,
+        files,
+      );
+      res.redirect(303, base(req) + "/expenses/" + expenseId);
+    } catch (error) {
+      if (!(error instanceof InputError) || error.status === 404) throw error;
+      const latest =
+        error.status === 409 ? expenses.find(id(req), previous.id) : previous;
+      expenseView(req, res, latest, error.message, error.status);
+    }
+  }
+  scoped.post("/expenses", captureUpload, saveExpense);
+  scoped.post("/expenses/:expenseId/edit", captureUpload, saveExpense);
+  scoped.use((error, req, res, next) => {
+    if (!(error instanceof InputError) || !req.group) return next(error);
+    if (
+      req.method === "POST" &&
+      !req.path.startsWith("/expenses") &&
+      !req.path.startsWith("/settlements") &&
+      error.status === 422
+    ) {
+      return groupPage(req, res, error.message, error.status);
+    }
+    return next(error);
+  });
+  app.use("/app", router);
+
+  return groups;
+}

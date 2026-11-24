@@ -1,0 +1,449 @@
+import { randomUUID } from "node:crypto";
+import { InputError, positiveId, recordAudit } from "./audit.js";
+import { transaction } from "./db.js";
+import {
+  decimalString,
+  parseDecimal,
+  precision,
+  splitAmount,
+} from "./money.js";
+import { maxReceipts } from "./receipts.js";
+
+const methods = ["equal", "exact", "percent"];
+const pageSize = 30;
+const region = "Europe/Ljubljana";
+const dateFormatter = new Intl.DateTimeFormat("en", {
+  timeZone: region,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function today() {
+  const parts = Object.fromEntries(
+    dateFormatter
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value]),
+  );
+  return parts.year + "-" + parts.month + "-" + parts.day;
+}
+
+export function validDate(value) {
+  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const d = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+function selectedIds(value) {
+  return (
+    Array.isArray(value) ? value : value === undefined ? [] : [value]
+  ).map(positiveId);
+}
+
+export function expenseService(db, groups) {
+  const get = db.prepare(`SELECT e.*, u.name AS payer_name FROM expenses e
+    JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
+    JOIN users u ON u.id = m.user_id WHERE e.group_id = ? AND e.id = ?`);
+  const allocations =
+    db.prepare(`SELECT a.membership_id, a.amount_minor, a.percent_bps, u.name
+    FROM expense_allocations a JOIN group_memberships m ON m.group_id = a.group_id AND m.id = a.membership_id
+    JOIN users u ON u.id = m.user_id WHERE a.group_id = ? AND a.expense_id = ? ORDER BY a.membership_id`);
+  const receipts =
+    db.prepare(`SELECT storage_key, original_filename, mime, size_bytes FROM expense_attachments
+    WHERE group_id = ? AND expense_id = ? AND deleted_at IS NULL ORDER BY created_at, storage_key`);
+  const categorySet = new Set(
+    db
+      .prepare("SELECT code FROM expense_categories ORDER BY rowid")
+      .all()
+      .map(({ code }) => code),
+  );
+  db.function("case_fold", { deterministic: true }, (value) =>
+    value.toLowerCase(),
+  );
+
+  function find(groupId, id, includeDeleted = false) {
+    const expense = get.get(groupId, positiveId(id));
+    if (!expense || (expense.deleted_at && !includeDeleted))
+      throw new InputError("notFound", 404);
+    return {
+      ...expense,
+      allocations: allocations.all(groupId, expense.id),
+      receipts: receipts.all(groupId, expense.id),
+    };
+  }
+
+  function snapshot(expense) {
+    return {
+      title: expense.title,
+      amountMinor: expense.amount_minor,
+      currency: expense.currency,
+      date: expense.date,
+      payerMembershipId: expense.payer_membership_id,
+      category: expense.category_code,
+      description: expense.description,
+      splitMethod: expense.split_method,
+      deletedAt: expense.deleted_at,
+      allocations: expense.allocations.map(
+        ({ membership_id, amount_minor, percent_bps }) => ({
+          membershipId: membership_id,
+          amountMinor: amount_minor,
+          percentBps: percent_bps,
+        }),
+      ),
+      receipts: expense.receipts.map(({ storage_key, mime, size_bytes }) => ({
+        id: storage_key,
+        mime,
+        size: size_bytes,
+      })),
+    };
+  }
+
+  function audit(ctx, groupId, id, action, before, after) {
+    recordAudit(db, {
+      ...ctx,
+      groupId,
+      id,
+      kind: "expense",
+      action,
+      before: before && snapshot(before),
+      after: snapshot(after),
+    });
+  }
+
+  function filters(groupId, query) {
+    const { from, to, category, payer, participant, month } = query;
+    const search =
+      typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
+    const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
+    if (
+      (from && !validDate(from)) ||
+      (to && !validDate(to)) ||
+      (from && to && from > to) ||
+      (month && (typeof month !== "string" || !validDate(month + "-01"))) ||
+      (category && !categorySet.has(category)) ||
+      (payer && !positiveId(payer)) ||
+      (participant && !positiveId(participant))
+    )
+      throw new InputError("filterError");
+    const memberIds = new Set(groups.allMembers(groupId).map(({ id }) => id));
+    if (
+      (payer && !memberIds.has(positiveId(payer))) ||
+      (participant && !memberIds.has(positiveId(participant)))
+    ) {
+      throw new InputError("filterError");
+    }
+    const where = ["e.group_id = ?", "e.deleted_at IS NULL"];
+    const args = [groupId];
+    if (search) {
+      where.push(
+        "(instr(case_fold(e.title), case_fold(?)) > 0 OR instr(case_fold(e.description), case_fold(?)) > 0)",
+      );
+      args.push(search, search);
+    }
+    if (month) {
+      where.push("e.date BETWEEN ? AND ?");
+      args.push(month + "-01", month + "-31");
+    }
+    if (from) {
+      where.push("e.date >= ?");
+      args.push(from);
+    }
+    if (to) {
+      where.push("e.date <= ?");
+      args.push(to);
+    }
+    if (category) {
+      where.push("e.category_code = ?");
+      args.push(category);
+    }
+    if (payer) {
+      where.push("e.payer_membership_id = ?");
+      args.push(positiveId(payer));
+    }
+    if (participant) {
+      where.push(
+        "EXISTS (SELECT 1 FROM expense_allocations a WHERE a.group_id = e.group_id AND a.expense_id = e.id AND a.membership_id = ?)",
+      );
+      args.push(positiveId(participant));
+    }
+    return {
+      where: where.join(" AND "),
+      args,
+      page,
+      values: { from, to, category, payer, participant, month, q: search },
+    };
+  }
+
+  function inputs(group, previous, body) {
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const description =
+      typeof body.description === "string" ? body.description.trim() : "";
+    if (
+      !title ||
+      Array.from(title).length > 120 ||
+      /\p{Cc}/u.test(title) ||
+      Array.from(description).length > 2000 ||
+      !validDate(body.date) ||
+      !categorySet.has(body.category) ||
+      !methods.includes(body.method)
+    )
+      throw new InputError();
+    const total = parseDecimal(body.amount, precision(group.currency));
+    const payer = positiveId(body.payer);
+    const memberIds = new Set(
+      groups.activeMembers(group.id).map(({ id }) => id),
+    );
+    if (!memberIds.has(payer) && payer !== previous?.payer_membership_id)
+      throw new InputError("memberError");
+    const permitted = new Set([
+      ...memberIds,
+      ...(previous?.allocations ?? []).map((row) => row.membership_id),
+    ]);
+    const participants = selectedIds(body.participants);
+    if (
+      participants.length > 200 ||
+      participants.some((id) => !permitted.has(id))
+    )
+      throw new InputError("memberError");
+    if (participants.length === 0) throw new InputError("splitError");
+    const shares = splitAmount(
+      total,
+      participants.map((id) => ({
+        membershipId: id,
+        value: body["share_" + id],
+      })),
+      body.method,
+      group.currency,
+    );
+    return { title, description, total, payer, shares };
+  }
+
+  return {
+    categories: [...categorySet],
+    methods,
+    find,
+    list(groupId, query) {
+      const { where, args, page, values } = filters(groupId, query);
+      const rows = db
+        .prepare(
+          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, u.name AS payer_name
+        FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
+        JOIN users u ON u.id = m.user_id WHERE ${where} ORDER BY e.date DESC, e.id DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...args, pageSize + 1, pageSize * (page - 1));
+      return {
+        items: rows.slice(0, pageSize),
+        values,
+        page,
+        hasMore: rows.length > pageSize,
+      };
+    },
+    form(group, userId, previous) {
+      const method =
+        previous?.split_method ||
+        db
+          .prepare(
+            "SELECT method FROM user_group_split_preferences WHERE group_id = ? AND user_id = ?",
+          )
+          .get(group.id, userId)?.method ||
+        "equal";
+      const memberList = groups.allMembers(group.id);
+      const previousIds = new Set(
+        previous?.allocations.map(({ membership_id }) => membership_id) ?? [],
+      );
+      return {
+        expense: previous,
+        method,
+        date: previous?.date || today(),
+        amount: previous
+          ? decimalString(previous.amount_minor, precision(group.currency))
+          : "",
+        payer: previous?.payer_membership_id ?? group.membership_id,
+        payers: memberList.filter(
+          (m) => !m.left_at || m.id === previous?.payer_membership_id,
+        ),
+        participants: memberList
+          .filter((m) => !m.left_at || previousIds.has(m.id))
+          .map((m) => {
+            const row = previous?.allocations.find(
+              (a) => a.membership_id === m.id,
+            );
+            return {
+              ...m,
+              selected: !previous || previousIds.has(m.id),
+              share:
+                row && method === "exact"
+                  ? decimalString(row.amount_minor, precision(group.currency))
+                  : row && method === "percent"
+                    ? decimalString(row.percent_bps, 2)
+                    : "",
+            };
+          }),
+      };
+    },
+    save(ctx, groupId, id, body, files) {
+      return transaction(db, () => {
+        const group = groups.requireGroup(ctx.actor, groupId);
+        const previous = id === null ? null : find(groupId, id);
+        if (previous && positiveId(body.version) !== previous.version)
+          throw new InputError("staleExpense", 409);
+        const { title, description, total, payer, shares } = inputs(
+          group,
+          previous,
+          body,
+        );
+        const removed = new Set(
+          Array.isArray(body.removeReceipts)
+            ? body.removeReceipts
+            : body.removeReceipts
+              ? [body.removeReceipts]
+              : [],
+        );
+        const existing = previous?.receipts ?? [];
+        if (
+          [...removed].some(
+            (key) => !existing.some((item) => item.storage_key === key),
+          )
+        )
+          throw new InputError("receiptError");
+        if (existing.length - removed.size + files.length > maxReceipts)
+          throw new InputError("receiptError");
+        const now = Date.now();
+        let expenseId = id;
+        if (previous) {
+          db.prepare(
+            `UPDATE expenses SET title = ?, amount_minor = ?, date = ?, payer_membership_id = ?, category_code = ?,
+            description = ?, split_method = ?, updated_by = ?, updated_at = ?, version = version + 1 WHERE group_id = ? AND id = ?`,
+          ).run(
+            title,
+            total,
+            body.date,
+            payer,
+            body.category,
+            description,
+            body.method,
+            ctx.actor,
+            now,
+            groupId,
+            id,
+          );
+          db.prepare(
+            "DELETE FROM expense_allocations WHERE group_id = ? AND expense_id = ?",
+          ).run(groupId, id);
+        } else {
+          expenseId = db
+            .prepare(
+              `INSERT INTO expenses (group_id, title, amount_minor, currency, date, payer_membership_id,
+            category_code, description, split_method, created_by, updated_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              groupId,
+              title,
+              total,
+              group.currency,
+              body.date,
+              payer,
+              body.category,
+              description,
+              body.method,
+              ctx.actor,
+              ctx.actor,
+              now,
+              now,
+            ).lastInsertRowid;
+        }
+        const insertShare = db.prepare(
+          "INSERT INTO expense_allocations VALUES (?, ?, ?, ?, ?)",
+        );
+        for (const share of shares)
+          insertShare.run(
+            groupId,
+            expenseId,
+            share.membershipId,
+            share.amountMinor,
+            share.percentBps,
+          );
+        const remove = db.prepare(
+          "UPDATE expense_attachments SET deleted_at = ? WHERE group_id = ? AND expense_id = ? AND storage_key = ?",
+        );
+        for (const key of removed) remove.run(now, groupId, expenseId, key);
+        const insertReceipt = db.prepare(`INSERT INTO expense_attachments
+          (storage_key, group_id, expense_id, original_filename, mime, size_bytes, content, uploader_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+        for (const file of files)
+          insertReceipt.run(
+            randomUUID(),
+            groupId,
+            expenseId,
+            file.name,
+            file.mime,
+            file.content.length,
+            file.content,
+            ctx.actor,
+            now,
+          );
+        db.prepare(
+          `INSERT INTO user_group_split_preferences VALUES (?, ?, ?)
+          ON CONFLICT(group_id, user_id) DO UPDATE SET method = excluded.method`,
+        ).run(groupId, ctx.actor, body.method);
+        audit(
+          ctx,
+          groupId,
+          expenseId,
+          previous ? "update" : "create",
+          previous,
+          find(groupId, expenseId),
+        );
+        return expenseId;
+      });
+    },
+    remove(ctx, groupId, id, version) {
+      transaction(db, () => {
+        groups.requireGroup(ctx.actor, groupId);
+        const expense = find(groupId, id);
+        if (positiveId(version) !== expense.version)
+          throw new InputError("staleExpense", 409);
+        db.prepare(
+          `UPDATE expenses SET deleted_at = ?, deleted_by = ?, updated_at = ?, updated_by = ?, version = version + 1
+          WHERE group_id = ? AND id = ?`,
+        ).run(Date.now(), ctx.actor, Date.now(), ctx.actor, groupId, id);
+        audit(ctx, groupId, id, "delete", expense, find(groupId, id, true));
+      });
+    },
+    history(groupId, id) {
+      const expense = find(groupId, id, true);
+      const history = db
+        .prepare(
+          `SELECT a.id, a.action, a.at, a.before_json, a.after_json, u.name AS actor_name
+        FROM audit_events a JOIN users u ON u.id = a.actor_id WHERE a.group_id = ? AND a.entity_id = ? AND a.entity_kind = 'expense'
+        ORDER BY a.id DESC`,
+        )
+        .all(groupId, id)
+        .map((entry) => ({
+          ...entry,
+          before: JSON.parse(entry.before_json ?? "null"),
+          after: JSON.parse(entry.after_json ?? "null"),
+        }));
+      return { expense, history };
+    },
+    deleted(groupId) {
+      return db
+        .prepare(
+          "SELECT id, title, date FROM expenses WHERE group_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+        )
+        .all(groupId);
+    },
+    receipt(groupId, id, key) {
+      return db
+        .prepare(
+          `SELECT a.content, a.mime, a.original_filename FROM expense_attachments a
+        JOIN expenses e ON e.group_id = a.group_id AND e.id = a.expense_id
+        WHERE a.group_id = ? AND a.expense_id = ? AND a.storage_key = ?
+        AND a.deleted_at IS NULL AND e.deleted_at IS NULL`,
+        )
+        .get(groupId, id, key);
+    },
+  };
+}

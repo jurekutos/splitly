@@ -1,0 +1,66 @@
+<% const root = groupPath(currentGroup.id) + '/expenses';
+const expense = form.expense;
+const prefix = quick ? 'quick' : 'expense';
+%>
+<form method="post" action="<%= expense ? root + '/' + expense.id + '/edit' : root %>" enctype="multipart/form-data"
+  class="stack expense-form" data-expense-form data-places="<%= places %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (expense) { %><input type="hidden" name="version" value="<%= expense.version %>"><% } %>
+  <div class="form-columns">
+    <label><%= t('expenseTitle') %><input name="title" value="<%= form.titleValue ?? expense?.title ?? '' %>" maxlength="120" required></label>
+    <label><%= t('amount') %> · <%= currentGroup.currency %>
+      <input name="amount" value="<%= form.amount %>" inputmode="decimal" placeholder="<%= places ? '0.' + '0'.repeat(places) : '0' %>" maxlength="20" required>
+    </label>
+  </div>
+  <% if (quick) { %><details class="expense-options" <%= form.method === 'equal' ? '' : 'open' %>><summary><%= t('expenseOptions') %></summary><% } %>
+    <div class="stack">
+      <div class="form-columns">
+        <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
+        <label><%= t('payer') %>
+          <select name="payer">
+            <% for (const member of form.payers) { %>
+              <option value="<%= member.id %>" <%= form.payer === member.id ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option>
+            <% } %>
+          </select>
+        </label>
+        <label><%= t('category') %>
+          <select name="category">
+            <% const category = form.categoryValue ?? expense?.category_code ?? 'other'; %>
+            <% for (const code of categories) { %><option value="<%= code %>" <%= category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
+          </select>
+        </label>
+        <label><%= t('splitMethod') %>
+          <select name="method">
+            <% for (const method of ['equal', 'exact', 'percent']) { %><option value="<%= method %>" <%= form.method === method ? 'selected' : '' %>><%= t(method) %></option><% } %>
+          </select>
+        </label>
+      </div>
+      <label><%= t('description') %><textarea name="description" rows="3" maxlength="2000"><%= form.descriptionValue ?? expense?.description ?? '' %></textarea></label>
+      <fieldset class="stack" data-participants>
+        <legend><%= t('participants') %></legend>
+        <p class="hint" data-split-help data-equal="<%= t('equalHint') %>" data-exact="<%= t('exactHint') %>" data-percent="<%= t('percentHint') %>"><%= t(form.method + 'Hint') %></p>
+        <output class="hint" data-share-total data-label="<%= t('sharesEntered') %>" aria-live="polite"></output>
+        <% for (const member of form.participants) { %>
+          <div class="participant-row" data-participant>
+            <label class="check-label"><input type="checkbox" name="participants" value="<%= member.id %>" <%= member.selected ? 'checked' : '' %>>
+              <span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span></label>
+            <label data-share-input><span class="sr-only"><%= t('share') %> · <%= member.name %></span>
+              <input name="share_<%= member.id %>" value="<%= member.share %>" inputmode="decimal" maxlength="20"></label>
+            <output data-preview></output>
+          </div>
+        <% } %>
+      </fieldset>
+      <div class="stack">
+        <label><%= t('receipts') %><input type="file" name="receipts" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" aria-describedby="<%= prefix %>-receipt-help"></label>
+        <p class="hint" id="<%= prefix %>-receipt-help"><%= t('receiptHelp') %></p>
+        <% for (const receipt of expense?.receipts ?? []) { %>
+          <label class="check-label"><input name="removeReceipts" type="checkbox" value="<%= receipt.storage_key %>"><span><%= t('removeReceipt') %> · <%= receipt.original_filename %></span></label>
+        <% } %>
+      </div>
+    </div>
+  <% if (quick) { %></details><% } %>
+  <div class="row"><button class="primary"><%= t('save') %></button>
+    <% if (quick) { %><button type="button" data-close-expense><%= t('cancel') %></button>
+    <% } else { %><a href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a><% } %>
+  </div>
+</form>

@@ -1,0 +1,20 @@
+<section class="panel auth">
+  <h1><%= t('joinGroup') %></h1>
+  <p><%= t('inviteAcceptNote') %></p>
+  <% if (user) { %>
+    <form method="post" action="/invite" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <p><%= t('email') %> · <%= user.email %></p>
+      <button class="primary"><%= t('acceptInvite') %></button>
+    </form>
+  <% } else { %>
+    <div class="row stack">
+      <a class="button primary" href="/login"><%= t('login') %></a>
+      <a class="button" href="/register"><%= t('register') %></a>
+    </div>
+  <% } %>
+  <form method="post" action="/invite/dismiss" class="stack">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button><%= t('dismissInvite') %></button>
+  </form>
+</section>

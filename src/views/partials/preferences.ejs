@@ -1,0 +1,22 @@
+<form method="post" action="/preferences" class="<%= control === 'language' ? 'language-form' : 'theme-form' %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="returnTo" value="<%= preferenceReturn %>">
+  <% if (control === 'language') {
+    const languages = [['sl', 'Slovenščina'], ['en', 'English'], ['de', 'Deutsch']];
+    const current = languages.find(([code]) => code === locale);
+  %>
+    <details class="language-picker">
+      <summary class="button"><span class="sr-only"><%= t('language') %> · </span><span lang="<%= locale %>"><%= current[1] %></span></summary>
+      <div class="language-options">
+        <% for (const [code, label] of languages) { %>
+          <button type="submit" name="locale" value="<%= code %>" lang="<%= code %>" <% if (code === locale) { %>aria-current="true"<% } %>><%= label %></button>
+        <% } %>
+      </div>
+    </details>
+  <% } else { const nextTheme = theme === 'dark' ? 'light' : 'dark'; %>
+    <span id="theme-label"><%= t('theme') %></span>
+    <button type="submit" name="theme" value="<%= nextTheme %>" aria-labelledby="theme-label theme-target">
+      <span id="theme-target"><%= t(nextTheme) %></span>
+    </button>
+  <% } %>
+</form>

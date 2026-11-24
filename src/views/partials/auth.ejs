@@ -1,0 +1,28 @@
+<section class="panel auth">
+  <h1><%= t(title) %></h1>
+  <% if (!['verify', 'reset'].includes(title) || token) { %>
+    <form class="stack" method="post" action="/<%= title %><%= token ? '?lang=' + locale : '' %>">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% if (token) { %><input type="hidden" name="token" value="<%= token %>"><% } %>
+      <% if (title === 'register') { %>
+        <label><%= t('name') %><input name="name" autocomplete="name" maxlength="80" required></label>
+      <% } %>
+      <% if (['register', 'login', 'forgot', 'resend'].includes(title)) { %>
+        <label><%= t('email') %><input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+      <% } %>
+      <% if (['register', 'login', 'reset', 'verify'].includes(title)) { %>
+        <label><%= t(title === 'reset' ? 'newPassword' : 'password') %>
+          <input name="password" type="password" autocomplete="<%= ['login', 'verify'].includes(title) ? 'current-password' : 'new-password' %>" required
+            <% if (['register', 'reset'].includes(title)) { %>minlength="8" aria-describedby="password-help"<% } %>>
+        </label>
+      <% } %>
+      <% if (['register', 'reset'].includes(title)) { %><p class="hint" id="password-help"><%= t('passwordRule') %></p><% } %>
+      <% if (title === 'verify') { %><p class="hint"><%= t('verificationPasswordHelp') %></p><% } %>
+      <button class="primary"><%= t(['forgot', 'resend'].includes(title) ? 'send' : title) %></button>
+    </form>
+  <% } %>
+  <div class="auth-links">
+    <% const links = { login: ['forgot', 'resend', 'register'], register: ['login'], verify: ['resend', 'forgot', 'login'], reset: ['forgot', 'login'], forgot: ['login'], resend: ['login'] }; %>
+    <% for (const item of links[title]) { %><a href="/<%= item %>"><%= t(item) %></a><% } %>
+  </div>
+</section>

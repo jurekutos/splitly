@@ -1,0 +1,101 @@
+import { InputError } from "./audit.js";
+import { transaction } from "./db.js";
+import { asCsv, asWorkbook, workbookType } from "./exports.js";
+import { customRange, reportPeriod } from "./report-periods.js";
+
+export function mountStatistics(
+  scoped,
+  { db, groups, statistics, exportData, render, limit, categories },
+) {
+  function page(req, res, query, error = null, status = 200) {
+    const report = transaction(
+      db,
+      () => {
+        groups.requireGroup(req.user.id, req.group.id);
+        return statistics.report(req.group.id, query);
+      },
+      { readOnly: true },
+    );
+    const filters = new URLSearchParams({
+      preset: report.period.preset,
+      year: report.period.year,
+    });
+    if (report.period.preset === "custom") {
+      filters.set("from", report.period.from);
+      filters.set("to", report.period.to);
+    }
+    if (report.member) filters.set("member", report.member);
+    if (report.category) filters.set("category", report.category);
+    return render(res.status(status), "statistics", "statistics", {
+      report,
+      categories,
+      filters,
+      error,
+    });
+  }
+  scoped.get("/statistics", (req, res) => {
+    try {
+      return page(req, res, req.query);
+    } catch (error) {
+      if (!(error instanceof InputError) || error.status === 404) throw error;
+      return page(req, res, {}, error.message, error.status);
+    }
+  });
+
+  function exportPage(res, range, error = null, status = 200) {
+    return render(res.status(status), "export", "exportData", { range, error });
+  }
+  scoped.get("/statistics/export", limit(24), async (req, res) => {
+    const { format } = req.query;
+    const defaults = reportPeriod({});
+    if (format === undefined) {
+      try {
+        const range =
+          req.query.from === undefined && req.query.to === undefined
+            ? defaults
+            : customRange(req.query);
+        return exportPage(res, range);
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        return exportPage(res, defaults, error.message, error.status);
+      }
+    }
+    try {
+      if (!["csv", "csv-excel", "xlsx"].includes(format))
+        throw new InputError();
+      const range = customRange(req.query);
+      const records = exportData(req.user.id, req.group.id, range);
+      const isWorkbook = format === "xlsx";
+      const content = isWorkbook
+        ? await asWorkbook(records)
+        : asCsv(records, { excel: format === "csv-excel" });
+      // Workbook compression awaits; ensure the requester still has group access before delivery.
+      groups.requireGroup(req.user.id, req.group.id);
+      const filename =
+        "splitly-group-" +
+        req.group.id +
+        "-" +
+        range.from +
+        "_" +
+        range.to +
+        "." +
+        (isWorkbook ? "xlsx" : "csv");
+      return res
+        .attachment(filename)
+        .type(isWorkbook ? workbookType : "text/csv; charset=utf-8")
+        .send(content);
+    } catch (error) {
+      if (!(error instanceof InputError) || error.status === 404) throw error;
+      const { from, to } = req.query;
+      return exportPage(
+        res,
+        {
+          from: typeof from === "string" ? from : defaults.from,
+          to: typeof to === "string" ? to : defaults.to,
+        },
+        error.message,
+        error.status,
+      );
+    }
+  });
+}
