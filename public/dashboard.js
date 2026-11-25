@@ -10,8 +10,8 @@ if (periodForm) {
     const complete = Boolean(from.value && to.value);
     const valid =
       complete &&
-      from.validity.valid &&
-      to.validity.valid &&
+      window.splitlyDatePicker.control(from).validity.valid &&
+      window.splitlyDatePicker.control(to).validity.valid &&
       from.value <= to.value;
     error.textContent =
       complete && !valid ? periodForm.dataset.invalidRange : "";
@@ -23,8 +23,10 @@ if (periodForm) {
     const custom = preset.value === "custom";
     dates.hidden = !custom;
     for (const input of [from, to]) {
-      input.disabled = !custom;
-      input.required = custom;
+      window.splitlyDatePicker.setMode(input, {
+        enabled: custom,
+        required: custom,
+      });
     }
     if (custom) validRange();
     else {
@@ -42,7 +44,7 @@ if (periodForm) {
   preset.addEventListener("change", () => {
     setMode();
     if (preset.value !== "custom") periodForm.requestSubmit();
-    else from.focus();
+    else window.splitlyDatePicker.control(from).focus();
   });
   for (const input of [from, to]) {
     input.addEventListener("change", () => {

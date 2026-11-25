@@ -27,7 +27,7 @@ const prefix = 'expense';
           </select>
         </label>
   </div>
-  <%- include('expense-date-picker', {value:form.date, todayDate}) %>
+  <%- include('date-picker', {fieldId:'expense-date', fieldName:'date', labelKey:'expenseDate', value:form.date, required:true}) %>
   <section class="expense-split stack" aria-labelledby="expense-split-title">
     <h2 id="expense-split-title"><%= t('expenseSplit') %></h2>
         <label><%= t('splitMethod') %>

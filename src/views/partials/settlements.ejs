@@ -10,11 +10,11 @@
   %>
   <section class="panel stack" id="payments">
     <h2><%= t('recordedPayments') %></h2>
-    <form method="get" action="<%= root %>#payments" class="filter-strip">
+    <form method="get" action="<%= root %>#payments" class="filter-strip" data-date-range>
       <div class="toolbar">
         <label><%= t('searchPayments') %><input type="search" name="q" value="<%= f.q %>" maxlength="120"></label>
-        <label><%= t('dateFrom') %><input type="date" name="from" value="<%= f.from || '' %>"></label>
-        <label><%= t('dateTo') %><input type="date" name="to" value="<%= f.to || '' %>"></label>
+        <%- include('date-picker', {fieldId:'settlement-filter-from', fieldName:'from', labelKey:'dateFrom', value:f.from || ''}) %>
+        <%- include('date-picker', {fieldId:'settlement-filter-to', fieldName:'to', labelKey:'dateTo', value:f.to || ''}) %>
         <div class="filter-actions">
           <%- include('filter-button',{controls:'payment-filters',activeCount:[f.member,f.status,f.sort!=='newest'].filter(Boolean).length}) %>
           <button class="primary"><%= t('filter') %></button>
@@ -79,7 +79,7 @@
         <label><%= t('amount') %> · <%= currency %>
           <input name="amount" value="<%= form.amount %>" inputmode="decimal" placeholder="<%= form.places ? '0.' + '0'.repeat(form.places) : '0' %>" maxlength="20" required>
         </label>
-        <label><%= t('settlementDate') %><input name="date" type="date" value="<%= form.date %>" max="<%= form.latestDate %>" required></label>
+        <%- include('date-picker', {fieldId:'settlement-date', fieldName:'date', labelKey:'settlementDate', value:form.date, maxDate:form.latestDate, required:true}) %>
       </div>
       <label><%= t('settlementNote') %><textarea name="note" maxlength="2000" rows="3"><%= form.note %></textarea></label>
       <div class="row"><button class="primary"><%= t('save') %></button><a <% if (payment) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= payment ? root + '/' + payment.id : root %>"><%= t('cancel') %></a></div>

@@ -6,10 +6,10 @@
   <section class="panel">
     <p><%= t('exportDescription') %></p>
     <p><%= t('exportContents') %></p>
-    <form method="get" action="<%= root %>/export" class="stack">
+    <form method="get" action="<%= root %>/export" class="stack" data-date-range>
       <div class="form-columns">
-        <label><%= t('dateFrom') %><input type="date" name="from" value="<%= range.from %>" required></label>
-        <label><%= t('dateTo') %><input type="date" name="to" value="<%= range.to %>" required></label>
+        <%- include('date-picker', {fieldId:'export-from', fieldName:'from', labelKey:'dateFrom', value:range.from, required:true}) %>
+        <%- include('date-picker', {fieldId:'export-to', fieldName:'to', labelKey:'dateTo', value:range.to, required:true}) %>
       </div>
       <div class="row">
         <button class="primary" name="format" value="csv-excel"><%= t('downloadExcelCsv') %></button>
@@ -34,7 +34,7 @@
   <div class="stack">
     <section class="filter-strip">
       <% const advancedCount = [report.category,report.payer,report.participant,report.member,report.comparison==='previousPeriod'].filter(Boolean).length; %>
-      <form method="get" action="<%= root %>" data-statistics-filters>
+      <form method="get" action="<%= root %>" data-statistics-filters data-date-range>
         <input type="hidden" name="tab" value="<%= tab %>">
         <div class="toolbar">
           <label><%= t('reportPeriod') %>
@@ -45,8 +45,8 @@
             </select>
           </label>
           <label data-report-preset="year"><%= t('year') %><input type="number" name="year" min="1000" max="9999" value="<%= period.year %>"></label>
-          <label data-report-preset="custom"><%= t('dateFrom') %><input type="date" name="from" value="<%= period.preset === 'custom' ? period.from : '' %>"></label>
-          <label data-report-preset="custom"><%= t('dateTo') %><input type="date" name="to" value="<%= period.preset === 'custom' ? period.to : '' %>"></label>
+          <div data-report-preset="custom"><%- include('date-picker', {fieldId:'statistics-from', fieldName:'from', labelKey:'dateFrom', value:period.preset === 'custom' ? period.from : ''}) %></div>
+          <div data-report-preset="custom"><%- include('date-picker', {fieldId:'statistics-to', fieldName:'to', labelKey:'dateTo', value:period.preset === 'custom' ? period.to : ''}) %></div>
           <div class="filter-actions">
             <%- include('filter-button',{controls:'report-filters',activeCount:advancedCount}) %>
             <button class="primary"><%= t('filter') %></button>

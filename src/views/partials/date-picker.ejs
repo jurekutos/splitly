@@ -1,0 +1,35 @@
+<% const title = t(labelKey);
+   const required = Boolean(locals.required);
+   const maxDate = locals.maxDate || '9999-12-31';
+%>
+<div class="splitly-date-picker" data-date-picker data-range-error="<%= t('dashboardDateError') %>" data-invalid="<%= t('expenseDateInvalid') %>">
+  <label for="<%= fieldId %>-value"><%= title %></label>
+  <div class="splitly-date-field">
+    <input type="date" name="<%= fieldName %>" id="<%= fieldId %>-value" min="1000-01-01" max="<%= maxDate %>" value="<%= value %>" <%= required ? 'required' : '' %>>
+    <input type="text" id="<%= fieldId %>-manual" maxlength="16" autocomplete="off"
+      aria-describedby="<%= fieldId %>-format <%= fieldId %>-error" hidden disabled>
+    <button type="button" class="icon-button" aria-label="<%= t('openExpenseCalendar') %> – <%= title %>" aria-haspopup="dialog"
+      aria-expanded="false" aria-controls="<%= fieldId %>-calendar" data-open-calendar hidden>
+      <%- include('icon',{name:'calendar'}) %>
+    </button>
+  </div>
+  <p class="hint" id="<%= fieldId %>-format" hidden><%= t('expenseDateFormat') %></p>
+  <p class="hint splitly-date-error" id="<%= fieldId %>-error" aria-live="polite" hidden></p>
+  <div role="dialog" popover="auto" id="<%= fieldId %>-calendar" class="expense-calendar" aria-labelledby="<%= fieldId %>-calendar-title">
+    <header>
+      <h3 id="<%= fieldId %>-calendar-title"><%= title %></h3>
+      <button type="button" class="icon-button" data-close-calendar aria-label="<%= t('close') %>"><%- include('icon',{name:'close'}) %></button>
+    </header>
+    <div class="expense-calendar-nav">
+      <button type="button" data-calendar-step="-1" aria-label="<%= t('previousMonth') %>"><span aria-hidden="true">&#8249;</span></button>
+      <select data-calendar-month aria-label="<%= t('month') %>"></select>
+      <input data-calendar-year type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="<%= t('year') %>">
+      <button type="button" data-calendar-step="1" aria-label="<%= t('nextMonth') %>"><span aria-hidden="true">&#8250;</span></button>
+    </div>
+    <table role="grid" data-calendar-grid aria-label="<%= title %>">
+      <thead><tr data-calendar-week></tr></thead>
+      <tbody data-calendar-days></tbody>
+    </table>
+    <footer><button type="button" data-calendar-today><%= t('today') %></button></footer>
+  </div>
+</div>

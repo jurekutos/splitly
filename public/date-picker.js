@@ -24,14 +24,68 @@ function parseDate(text, separator) {
     : "";
 }
 
+const datePickers = new WeakMap();
+let openCalendar;
+const calendarToday = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Ljubljana",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function dateControl(input) {
+  return datePickers.get(input)?.manual || input;
+}
+
+function setDateMode(input, { enabled, required = false }) {
+  input.disabled = !enabled;
+  const control = dateControl(input);
+  control.disabled = !enabled;
+  control.required = enabled && required;
+  const picker = datePickers.get(input);
+  if (picker) picker.trigger.disabled = !enabled;
+  refreshDateRange(input.form);
+}
+
+function refreshDateRange(form) {
+  if (!form?.hasAttribute("data-date-range")) return;
+  const { from, to } = form.elements;
+  const start = datePickers.get(from);
+  const end = datePickers.get(to);
+  if (start && end)
+    end.validate(
+      !from.disabled &&
+        !to.disabled &&
+        from.value &&
+        to.value &&
+        from.value > to.value,
+    );
+}
+
+function repositionCalendar() {
+  if (!openCalendar?.element.matches(":popover-open")) {
+    openCalendar = undefined;
+    return;
+  }
+  openCalendar.position();
+}
+
+window.addEventListener("resize", repositionCalendar);
+document.addEventListener("scroll", repositionCalendar, {
+  capture: true,
+  passive: true,
+});
+window.visualViewport?.addEventListener("resize", repositionCalendar);
+window.visualViewport?.addEventListener("scroll", repositionCalendar);
+
 function initializeDatePickers(root) {
-  for (const picker of root.querySelectorAll("[data-expense-date-picker]")) {
-    const dialog = picker.querySelector("dialog");
-    if (!dialog.showModal) continue;
+  for (const picker of root.querySelectorAll("[data-date-picker]")) {
+    const dialog = picker.querySelector("[popover]");
+    if (!dialog.showPopover) continue;
     const label = picker.querySelector("label");
-    const stored = picker.querySelector("[name=date]");
-    const manual = picker.querySelector("#expense-date-manual");
-    const error = picker.querySelector("#expense-date-error");
+    const stored = picker.querySelector('input[type="date"]');
+    const manual = picker.querySelector("input[aria-describedby]");
+    const error = picker.querySelector(".splitly-date-error");
     const trigger = picker.querySelector("[data-open-calendar]");
     const week = dialog.querySelector("[data-calendar-week]");
     const days = dialog.querySelector("[data-calendar-days]");
@@ -42,7 +96,10 @@ function initializeDatePickers(root) {
         ? "en-GB"
         : document.documentElement.lang;
     const separator = locale === "en-GB" ? "/" : ".";
-    const today = picker.dataset.today;
+    const min = stored.min;
+    const max = stored.max;
+    const allowed = (value) => value >= min && value <= max;
+    let today;
     const formatter = (options) =>
       new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
     const dateLabel = formatter({ dateStyle: "full" });
@@ -57,27 +114,50 @@ function initializeDatePickers(root) {
       return [d, m, y].join(locale === "sl" ? ". " : separator);
     }
 
-    function sync() {
-      stored.value = parseDate(manual.value, separator);
-      manual.setCustomValidity(stored.value ? "" : picker.dataset.invalid);
-      const invalid = !stored.value && showError;
+    function validate(reversed = false) {
+      const message =
+        !stored.value && (manual.required || manual.value.trim())
+          ? picker.dataset.invalid
+          : reversed
+            ? picker.dataset.rangeError
+            : "";
+      manual.setCustomValidity(message);
+      const invalid = Boolean(message && showError);
       manual.setAttribute("aria-invalid", String(invalid));
       error.hidden = !invalid;
-      error.textContent = invalid ? picker.dataset.invalid : "";
+      error.textContent = invalid ? message : "";
+    }
+
+    function sync() {
+      const parsed = parseDate(manual.value, separator);
+      stored.value = allowed(parsed) ? parsed : "";
+      validate();
+      refreshDateRange(stored.form);
+    }
+
+    const initialValue = stored.value;
+    let committed = initialValue;
+    function commit() {
+      if (stored.value === committed) return;
+      committed = stored.value;
+      stored.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     manual.value = stored.value ? display(stored.value) : "";
+    manual.required = stored.required;
     stored.type = "hidden";
     label.htmlFor = manual.id;
-    manual.required = true;
-    manual.disabled = false;
-    manual.hidden =
-      trigger.hidden =
-      picker.querySelector("#expense-date-format").hidden =
-        false;
+    manual.disabled = stored.disabled;
+    manual.hidden = trigger.hidden = false;
+    picker.querySelector(".hint").hidden = false;
+    datePickers.set(stored, { manual, trigger, validate });
     sync();
 
     manual.addEventListener("input", sync);
+    manual.addEventListener("change", () => {
+      sync();
+      commit();
+    });
     manual.addEventListener("blur", () => {
       showError = Boolean(manual.value.trim());
       sync();
@@ -87,6 +167,14 @@ function initializeDatePickers(root) {
       showError = true;
       sync();
     });
+    stored.form.addEventListener("reset", () =>
+      queueMicrotask(() => {
+        manual.value = initialValue ? display(initialValue) : "";
+        committed = initialValue;
+        showError = false;
+        sync();
+      }),
+    );
 
     for (let index = 0; index < 12; index++) {
       month.add(new Option(monthName.format(utcDate(2024, index, 1)), index));
@@ -100,7 +188,17 @@ function initializeDatePickers(root) {
       week.append(heading);
     }
 
+    function focusDayButton(button) {
+      button.focus({ preventScroll: true });
+      const day = button.getBoundingClientRect();
+      const view = dialog.getBoundingClientRect();
+      if (day.bottom > view.bottom)
+        dialog.scrollTop += day.bottom - view.bottom + 2;
+      if (day.top < view.top) dialog.scrollTop -= view.top - day.top + 2;
+    }
+
     function render(focusDay = false) {
+      const retainDayFocus = focusDay || days.contains(document.activeElement);
       const y = active.getUTCFullYear();
       const m = active.getUTCMonth();
       month.value = m;
@@ -124,6 +222,7 @@ function initializeDatePickers(root) {
         button.type = "button";
         button.textContent = day;
         button.dataset.day = value;
+        button.setAttribute("aria-disabled", String(!allowed(value)));
         button.setAttribute("aria-label", dateLabel.format(date));
         cell.setAttribute("aria-selected", String(value === stored.value));
         if (value === today) button.setAttribute("aria-current", "date");
@@ -132,7 +231,7 @@ function initializeDatePickers(root) {
         cell.append(button);
       }
       days.replaceChildren(...rows);
-      if (focusDay) focused?.focus({ preventScroll: true });
+      if (retainDayFocus) focusDayButton(focused);
     }
 
     function moveMonth(targetYear, targetMonth, focusDay = false) {
@@ -148,80 +247,108 @@ function initializeDatePickers(root) {
     }
 
     function position() {
-      dialog.removeAttribute("data-anchored");
-      dialog.style.removeProperty("top");
-      dialog.style.removeProperty("left");
-      const anchor = trigger.getBoundingClientRect();
+      const field = trigger.parentElement.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const x = viewport?.offsetLeft ?? 0;
+      const y = viewport?.offsetTop ?? 0;
+      const width = viewport?.width ?? document.documentElement.clientWidth;
+      const height = viewport?.height ?? document.documentElement.clientHeight;
+      const edge = 8;
+      const gap = 6;
+      const scrollArea = trigger
+        .closest("[data-panel-body]")
+        ?.getBoundingClientRect();
+      if (
+        !field.width ||
+        field.bottom < Math.max(y, scrollArea?.top ?? y) ||
+        field.top > Math.min(y + height, scrollArea?.bottom ?? y + height)
+      ) {
+        dialog.hidePopover();
+        return;
+      }
+
+      dialog.style.maxWidth = Math.max(0, width - 2 * edge) + "px";
+      const below = Math.max(0, y + height - edge - field.bottom - gap);
+      const above = Math.max(0, field.top - gap - y - edge);
+      const naturalHeight =
+        dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
+      const flip = naturalHeight > below && above > below;
+      dialog.style.maxHeight = (flip ? above : below) + "px";
       const calendar = dialog.getBoundingClientRect();
-      const width = document.documentElement.clientWidth;
-      const height = document.documentElement.clientHeight;
-      if (width <= 600 || anchor.bottom < 0 || anchor.top > height) return;
-      const below = anchor.bottom + 8;
-      const above = anchor.top - calendar.height - 8;
-      const top = below + calendar.height <= height - 8 ? below : above;
-      if (top < 8) return;
-      dialog.setAttribute("data-anchored", "");
-      dialog.style.top = top + "px";
+      dialog.style.top =
+        (flip ? field.top - gap - calendar.height : field.bottom + gap) + "px";
       dialog.style.left =
         Math.max(
-          8,
-          Math.min(anchor.right - calendar.width, width - calendar.width - 8),
+          x + edge,
+          Math.min(field.left, x + width - calendar.width - edge),
         ) + "px";
     }
 
+    function close(restoreFocus = false) {
+      dialog.hidePopover();
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    }
+
     function choose(value) {
+      if (!allowed(value)) return;
       const changed = value !== stored.value;
       manual.value = display(value);
       showError = false;
       sync();
+      close(true);
       if (changed) manual.dispatchEvent(new Event("input", { bubbles: true }));
-      dialog.close();
+      commit();
     }
 
     trigger.addEventListener("click", () => {
-      active = new Date((stored.value || today) + "T00:00:00Z");
+      if (dialog.matches(":popover-open")) {
+        close(true);
+        return;
+      }
+      today = calendarToday.format(new Date());
+      active = new Date(
+        (stored.value || (allowed(today) ? today : max)) + "T00:00:00Z",
+      );
+      dialog.querySelector("[data-calendar-today]").disabled = !allowed(today);
       render();
-      dialog.showModal();
+      dialog.showPopover({ source: trigger });
+      openCalendar = { element: dialog, position };
       trigger.setAttribute("aria-expanded", "true");
       position();
-      window.addEventListener("resize", position);
-      days.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+      if (dialog.matches(":popover-open"))
+        focusDayButton(days.querySelector('[tabindex="0"]'));
     });
-    dialog.addEventListener("close", () => {
-      window.removeEventListener("resize", position);
+    dialog.addEventListener("beforetoggle", (event) => {
+      if (event.newState !== "closed") return;
       trigger.setAttribute("aria-expanded", "false");
-      trigger.focus({ preventScroll: true });
+      if (openCalendar?.element === dialog) openCalendar = undefined;
     });
-    function closeCalendar(event) {
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      dialog.close();
-    }
-    dialog.addEventListener("cancel", closeCalendar);
-    dialog.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeCalendar(event);
+      close(true);
     });
+    picker.addEventListener("focusout", () =>
+      queueMicrotask(() => {
+        if (
+          dialog.matches(":popover-open") &&
+          !picker.contains(document.activeElement)
+        )
+          close();
+      }),
+    );
     dialog.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (button?.dataset.day) choose(button.dataset.day);
       if (button?.hasAttribute("data-calendar-today")) choose(today);
-      if (button?.hasAttribute("data-close-calendar")) dialog.close();
+      if (button?.hasAttribute("data-close-calendar")) close(true);
       if (button?.dataset.calendarStep) {
         moveMonth(
           active.getUTCFullYear(),
           active.getUTCMonth() + Number(button.dataset.calendarStep),
         );
         if (button.disabled) month.focus();
-      }
-      if (event.target === dialog) {
-        const bounds = dialog.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        )
-          dialog.close();
       }
     });
     month.addEventListener("change", () =>
@@ -236,7 +363,7 @@ function initializeDatePickers(root) {
       if (event.key !== "Enter") return;
       event.preventDefault();
       year.dispatchEvent(new Event("change"));
-      days.querySelector('[tabindex="0"]').focus();
+      focusDayButton(days.querySelector('[tabindex="0"]'));
     });
     days.addEventListener("keydown", (event) => {
       const day = event.target.closest("[data-day]");
@@ -270,6 +397,7 @@ function initializeDatePickers(root) {
   }
 }
 
+window.splitlyDatePicker = { control: dateControl, setMode: setDateMode };
 initializeDatePickers(document);
 document.addEventListener("splitly:panel", (event) =>
   initializeDatePickers(event.target),

@@ -167,13 +167,8 @@ if (filter) {
 
   function updateDates() {
     dates.hidden = period.value !== "custom";
-    from.disabled = to.disabled = dates.hidden;
-    from.setCustomValidity("");
-    to.setCustomValidity(
-      !dates.hidden && from.value && to.value && from.value > to.value
-        ? filter.dataset.error
-        : "",
-    );
+    for (const input of [from, to])
+      window.splitlyDatePicker.setMode(input, { enabled: !dates.hidden });
   }
   function apply() {
     clearTimeout(timer);
@@ -186,15 +181,21 @@ if (filter) {
     clearTimeout(timer);
     timer = setTimeout(apply, 300);
   });
-  filter.addEventListener("compositionend", () => {
+  filter.addEventListener("compositionend", ({ target }) => {
+    if (target !== q) return;
     clearTimeout(timer);
     timer = setTimeout(apply, 300);
   });
   filter.addEventListener("change", ({ target }) => {
-    if (target === q) return;
+    if (
+      ![period, from, to].includes(target) &&
+      !target.closest("#expense-filters")
+    )
+      return;
     if (legacy && [period, from, to].includes(target)) legacy.value = "";
     updateDates();
-    if (target === period && !dates.hidden && !from.value) from.focus();
+    if (target === period && !dates.hidden && !from.value)
+      window.splitlyDatePicker.control(from).focus();
     apply();
   });
   filter.addEventListener("submit", (event) => {

@@ -8,8 +8,8 @@
     </select>
   </label>
   <div class="dashboard-custom-dates" data-dashboard-dates>
-    <label><%= t('dateFrom') %><input type="date" name="from" min="1000-01-01" max="9999-12-31" value="<%= (ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.from : '' %>" aria-describedby="dashboard-date-error"></label>
-    <label><%= t('dateTo') %><input type="date" name="to" min="1000-01-01" max="9999-12-31" value="<%= (ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.to : '' %>" aria-describedby="dashboard-date-error"></label>
+    <%- include('date-picker', {fieldId:'dashboard-from', fieldName:'from', labelKey:'dateFrom', value:(ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.from : ''}) %>
+    <%- include('date-picker', {fieldId:'dashboard-to', fieldName:'to', labelKey:'dateTo', value:(ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.to : ''}) %>
   </div>
   <p class="hint dashboard-date-error" id="dashboard-date-error" role="status" hidden></p>
   <noscript><button><%= t('filter') %></button></noscript>

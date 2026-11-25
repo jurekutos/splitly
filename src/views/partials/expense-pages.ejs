@@ -9,7 +9,7 @@
      const pageUrl = (patch) => root + '?' + new URLSearchParams(Object.fromEntries(Object.entries({...filters,...patch}).filter(([,value]) => value)));
      const display = (key,value) => ['payer','participant'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : ['from','to'].includes(key) ? dateLabel(value) : value;
   %>
-  <form method="get" action="<%= root %>" class="filter-strip filter-box expense-filter" data-expense-filter data-error="<%= t('filterError') %>">
+  <form method="get" action="<%= root %>" class="filter-strip filter-box expense-filter" data-expense-filter data-date-range>
     <div class="expense-filter-toolbar">
       <label><%= t('searchExpenses') %><input type="search" name="q" value="<%= filters.q %>" maxlength="120"></label>
       <label><%= t('reportPeriod') %><select name="period">
@@ -26,8 +26,8 @@
       </div>
     </div>
     <div class="form-columns" data-expense-dates>
-      <label><%= t('dateFrom') %><input type="date" name="from" min="1000-01-01" max="9999-12-31" value="<%= filters.from || '' %>"></label>
-      <label><%= t('dateTo') %><input type="date" name="to" min="1000-01-01" max="9999-12-31" value="<%= filters.to || '' %>"></label>
+      <%- include('date-picker', {fieldId:'expense-filter-from', fieldName:'from', labelKey:'dateFrom', value:filters.from || ''}) %>
+      <%- include('date-picker', {fieldId:'expense-filter-to', fieldName:'to', labelKey:'dateTo', value:filters.to || ''}) %>
       <% if (filters.month) { %><input type="hidden" name="month" value="<%= filters.month %>" data-legacy-month><% } %>
     </div>
     <div id="expense-filters" class="expense-filter-extra" data-open-if-active="<%= active.some(([name]) => ['category','payer','participant','sort'].includes(name)) %>">
