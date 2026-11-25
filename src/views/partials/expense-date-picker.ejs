@@ -1,0 +1,31 @@
+<div class="expense-date-picker" data-expense-date-picker data-today="<%= todayDate %>" data-invalid="<%= t('expenseDateInvalid') %>">
+  <label for="expense-date-value"><%= t('expenseDate') %></label>
+  <div class="expense-date-field">
+    <input type="date" name="date" id="expense-date-value" min="1000-01-01" max="9999-12-31" value="<%= value %>" required>
+    <input type="text" id="expense-date-manual" maxlength="16" autocomplete="off"
+      aria-describedby="expense-date-format expense-date-error" hidden disabled>
+    <button type="button" class="icon-button" aria-label="<%= t('openExpenseCalendar') %>" aria-haspopup="dialog"
+      aria-expanded="false" aria-controls="expense-calendar" data-open-calendar hidden>
+      <%- include('icon',{name:'calendar'}) %>
+    </button>
+  </div>
+  <p class="hint" id="expense-date-format" hidden><%= t('expenseDateFormat') %></p>
+  <p class="hint expense-date-error" id="expense-date-error" aria-live="polite" hidden></p>
+  <dialog id="expense-calendar" class="expense-calendar" aria-labelledby="expense-calendar-title">
+    <header>
+      <h3 id="expense-calendar-title"><%= t('expenseDate') %></h3>
+      <button type="button" class="icon-button" data-close-calendar aria-label="<%= t('close') %>"><%- include('icon',{name:'close'}) %></button>
+    </header>
+    <div class="expense-calendar-nav">
+      <button type="button" data-calendar-step="-1" aria-label="<%= t('previousMonth') %>"><span aria-hidden="true">&#8249;</span></button>
+      <select data-calendar-month aria-label="<%= t('month') %>"></select>
+      <input data-calendar-year type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="<%= t('year') %>">
+      <button type="button" data-calendar-step="1" aria-label="<%= t('nextMonth') %>"><span aria-hidden="true">&#8250;</span></button>
+    </div>
+    <table role="grid" data-calendar-grid aria-label="<%= t('expenseDate') %>">
+      <thead><tr data-calendar-week></tr></thead>
+      <tbody data-calendar-days></tbody>
+    </table>
+    <footer><button type="button" data-calendar-today><%= t('today') %></button></footer>
+  </dialog>
+</div>

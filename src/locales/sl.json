@@ -360,5 +360,10 @@
   "payerDescending": "Plačnik (Ž do A)",
   "saveExpense": "Shrani strošek",
   "expenseSplit": "Delitev stroška",
-  "unallocatedAmount": "Nerazdeljeno"
+  "unallocatedAmount": "Nerazdeljeno",
+  "openExpenseCalendar": "Odpri koledar",
+  "expenseDateFormat": "Oblika: DD. MM. LLLL.",
+  "expenseDateInvalid": "Vnesi veljaven datum v obliki DD. MM. LLLL.",
+  "nextMonth": "Naslednji mesec",
+  "today": "Danes"
 }

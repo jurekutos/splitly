@@ -360,5 +360,10 @@
   "payerDescending": "Zahlende Person (Z bis A)",
   "saveExpense": "Ausgabe speichern",
   "expenseSplit": "Ausgabe aufteilen",
-  "unallocatedAmount": "Noch nicht zugeteilt"
+  "unallocatedAmount": "Noch nicht zugeteilt",
+  "openExpenseCalendar": "Kalender öffnen",
+  "expenseDateFormat": "Format: TT.MM.JJJJ.",
+  "expenseDateInvalid": "Gib ein gültiges Datum im Format TT.MM.JJJJ ein.",
+  "nextMonth": "Nächster Monat",
+  "today": "Heute"
 }

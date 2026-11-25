@@ -360,5 +360,10 @@
   "payerDescending": "Payer (Z to A)",
   "saveExpense": "Save expense",
   "expenseSplit": "Expense split",
-  "unallocatedAmount": "Unallocated"
+  "unallocatedAmount": "Unallocated",
+  "openExpenseCalendar": "Open calendar",
+  "expenseDateFormat": "Use DD/MM/YYYY.",
+  "expenseDateInvalid": "Enter a valid date in DD/MM/YYYY format.",
+  "nextMonth": "Next month",
+  "today": "Today"
 }

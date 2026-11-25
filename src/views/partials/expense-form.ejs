@@ -27,6 +27,7 @@ const prefix = 'expense';
           </select>
         </label>
   </div>
+  <%- include('expense-date-picker', {value:form.date, todayDate}) %>
   <section class="expense-split stack" aria-labelledby="expense-split-title">
     <h2 id="expense-split-title"><%= t('expenseSplit') %></h2>
         <label><%= t('splitMethod') %>
@@ -50,14 +51,9 @@ const prefix = 'expense';
         <output class="hint split-total" data-share-total data-label="<%= t('sharesEntered') %>" data-remaining="<%= t('unallocatedAmount') %>" aria-live="polite"></output>
       </fieldset>
   </section>
-  <% const dateFormat = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
-     const submittedDate = new Date(form.date + 'T00:00:00Z');
-     const optionsOpen = error || expense?.description || expense?.receipts.length || (expense && expense.date !== todayDate);
-  %>
-  <details class="expense-options" <%= optionsOpen ? 'open' : '' %>>
-    <summary><%= t('expenseOptions') %><span class="hint" data-expense-date-label><%= Number.isNaN(submittedDate.getTime()) ? '' : dateFormat.format(submittedDate) %></span></summary>
+  <details class="expense-options" <%= expense?.description || expense?.receipts.length ? 'open' : '' %>>
+    <summary><%= t('expenseOptions') %></summary>
     <div class="stack">
-      <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
       <label><%= t('description') %><textarea name="description" rows="3" maxlength="2000"><%= form.descriptionValue ?? expense?.description ?? '' %></textarea></label>
       <div class="stack expense-attachments">
         <label for="<%= prefix %>-receipts"><%= t('receipts') %></label>

@@ -29,22 +29,9 @@ function initializeExpenseForms(root) {
     });
     const factor = 10 ** places;
     const money = (value) => format.format(Number(value) / factor);
-    const date = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-      day: locale === "de" ? "2-digit" : "numeric",
-      month:
-        locale === "en" ? "short" : locale === "de" ? "2-digit" : "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-    const dateLabel = form.querySelector("[data-expense-date-label]");
     const receipts = form.querySelector("[data-selected-receipts]");
     const max = 999999999999n;
 
-    form.elements.date.addEventListener("input", ({ target }) => {
-      dateLabel.textContent = target.valueAsDate
-        ? date.format(target.valueAsDate)
-        : "";
-    });
     form.elements.receipts.addEventListener("change", ({ target }) => {
       receipts.replaceChildren(
         ...Array.from(target.files, ({ name }) => {
