@@ -18,9 +18,12 @@
 <section class="frame welcome-section" id="how">
   <h2><%= t('how') %></h2>
   <ol class="welcome-steps">
-    <% for (const [key, icon] of [['welcomeGroup','groups'],['welcomeExpense','expenses'],['welcomeSettle','settlements']]) { %>
+    <% for (const [index, [key, icon]] of [['welcomeGroup','groups'],['welcomeExpense','expenses'],['welcomeSettle','settlements']].entries()) { %>
       <li>
-        <span class="welcome-icon"><%- include('icon',{name:icon}) %></span>
+        <div class="welcome-step-top">
+          <span class="welcome-icon"><%- include('icon',{name:icon}) %></span>
+          <span class="welcome-step-number" aria-hidden="true"><%= String(index+1).padStart(2,'0') %></span>
+        </div>
         <div><h3><%= t(key) %></h3><p><%= t(key+'Text') %></p></div>
       </li>
     <% } %>
@@ -30,13 +33,16 @@
   <h2><%= t('welcomeFeatures') %></h2>
   <ul class="welcome-features">
     <% for (const [key, icon] of [['welcomeFlexible','filters'],['welcomeDebts','settlements'],['welcomeStatistics','statistics'],['welcomeGroups','groups']]) { %>
-      <li><span class="welcome-icon"><%- include('icon',{name:icon}) %></span><h3><%= t(key) %></h3></li>
+      <li>
+        <span class="welcome-icon"><%- include('icon',{name:icon}) %></span>
+        <div><h3><%= t(key) %></h3><p><%= t(key+'Text') %></p></div>
+      </li>
     <% } %>
   </ul>
 </section>
 <section class="frame welcome-end">
   <div class="welcome-cta">
-    <h2><%= t('welcomeCta') %></h2>
+    <div><h2><%= t('welcomeCta') %></h2><p><%= t('welcomeCtaText') %></p></div>
     <a class="button primary" href="/register"><%= t('register') %></a>
   </div>
 </section>

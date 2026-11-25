@@ -38,5 +38,8 @@
       <div class="demo-person"><span class="demo-avatar demo-avatar-<%= key %>" aria-hidden="true"><%= name[0] %></span><span><strong><%= name %></strong><small><%= t('share') %></small></span><strong data-demo-share="<%= key %>"><%= demoMoney.format(32) %></strong></div>
     <% } %>
   </div>
-  <p class="demo-balance" role="status" aria-atomic="true"><span data-demo-direction><%= t('demoVidOwesAna') %></span><strong data-demo-balance><%= demoMoney.format(32) %></strong></p>
+  <p class="demo-balance" role="status" aria-atomic="true">
+    <span class="demo-direction"><%- include('icon',{name:'settlements'}) %><span data-demo-direction><%= t('demoVidOwesAna') %></span></span>
+    <strong data-demo-balance><%= demoMoney.format(32) %></strong>
+  </p>
 </section>
