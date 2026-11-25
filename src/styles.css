@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "./premium.css" layer(premium);
 @import "./polish.css" layer(polish);
+@import "./expense-ui.css" layer(polish);
 @import "./dashboard.css" layer(dashboard);
 @import "./welcome.css" layer(welcome);
 @source "./views";

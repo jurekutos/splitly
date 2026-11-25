@@ -46,7 +46,7 @@
   "expenseDetail": "Expense details",
   "expenseTitle": "Expense title",
   "amount": "Amount",
-  "expenseOptions": "Details and split",
+  "expenseOptions": "Additional options",
   "expenseDate": "Expense date",
   "payer": "Payer",
   "category": "Category",
@@ -353,5 +353,12 @@
   "other": "Other",
   "gifts": "Gifts",
   "internet": "Internet",
-  "phone": "Phone"
+  "phone": "Phone",
+  "allExpenses": "All expenses",
+  "titleDescending": "Title (Z to A)",
+  "payerAscending": "Payer (A to Z)",
+  "payerDescending": "Payer (Z to A)",
+  "saveExpense": "Save expense",
+  "expenseSplit": "Expense split",
+  "unallocatedAmount": "Unallocated"
 }

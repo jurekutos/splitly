@@ -7,7 +7,7 @@ for (const button of document.querySelectorAll("[data-filter-toggle]")) {
     controls.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
-  update(false);
+  update(controls.dataset.openIfActive === "true");
   button.hidden = false;
   button.addEventListener("click", () => update(controls.hidden));
   controls.addEventListener("keydown", (event) => {

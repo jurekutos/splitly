@@ -46,7 +46,7 @@
   "expenseDetail": "Ausgabendetails",
   "expenseTitle": "Bezeichnung der Ausgabe",
   "amount": "Betrag",
-  "expenseOptions": "Details und Aufteilung",
+  "expenseOptions": "Weitere Optionen",
   "expenseDate": "Ausgabedatum",
   "payer": "Zahlende Person",
   "category": "Kategorie",
@@ -353,5 +353,12 @@
   "other": "Sonstiges",
   "gifts": "Geschenke",
   "internet": "Internet",
-  "phone": "Telefon"
+  "phone": "Telefon",
+  "allExpenses": "Alle Ausgaben",
+  "titleDescending": "Titel (Z bis A)",
+  "payerAscending": "Zahlende Person (A bis Z)",
+  "payerDescending": "Zahlende Person (Z bis A)",
+  "saveExpense": "Ausgabe speichern",
+  "expenseSplit": "Ausgabe aufteilen",
+  "unallocatedAmount": "Noch nicht zugeteilt"
 }

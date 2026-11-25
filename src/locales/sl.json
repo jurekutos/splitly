@@ -46,7 +46,7 @@
   "expenseDetail": "Podrobnosti stroška",
   "expenseTitle": "Naziv stroška",
   "amount": "Znesek",
-  "expenseOptions": "Podrobnosti in delitev",
+  "expenseOptions": "Dodatne možnosti",
   "expenseDate": "Datum stroška",
   "payer": "Plačnik",
   "category": "Kategorija",
@@ -353,5 +353,12 @@
   "other": "Ostalo",
   "gifts": "Darila",
   "internet": "Internet",
-  "phone": "Telefon"
+  "phone": "Telefon",
+  "allExpenses": "Vsi stroški",
+  "titleDescending": "Naziv (Ž do A)",
+  "payerAscending": "Plačnik (A do Ž)",
+  "payerDescending": "Plačnik (Ž do A)",
+  "saveExpense": "Shrani strošek",
+  "expenseSplit": "Delitev stroška",
+  "unallocatedAmount": "Nerazdeljeno"
 }

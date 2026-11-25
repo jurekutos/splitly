@@ -20,7 +20,7 @@ if (shell && toggle) {
   });
 }
 
-const pickers = ".group-picker, .mobile-more, .language-picker";
+const pickers = ".group-picker, .mobile-more, .language-picker, .expense-more";
 document.addEventListener("click", ({ target }) => {
   for (const details of document.querySelectorAll(pickers)) {
     if (details.open && !details.contains(target)) details.open = false;
@@ -59,6 +59,11 @@ if (panel?.showModal) {
   function close() {
     if (!saving && discard()) panel.close();
   }
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !event.target.closest(".expense-more[open]"))
+      return;
+    event.preventDefault();
+  });
   function render(html, response) {
     const page = new DOMParser().parseFromString(html, "text/html");
     const content = page.querySelector("[data-page-content]");
@@ -72,9 +77,12 @@ if (panel?.showModal) {
     body.replaceChildren(...content.childNodes);
     body.removeAttribute("aria-busy");
     panel.scrollTop = 0;
+    body.scrollTop = 0;
     body.dispatchEvent(new CustomEvent("splitly:panel", { bubbles: true }));
+    const alert = body.querySelector("[role=alert], [role=status]");
+    if (alert) alert.tabIndex = -1;
     (
-      body.querySelector("[role=alert]") ||
+      alert ||
       body.querySelector("form input:not([type=hidden])") ||
       closeButton
     ).focus();
@@ -83,6 +91,10 @@ if (panel?.showModal) {
     request?.abort();
     const controller = new AbortController();
     request = controller;
+    panel.toggleAttribute(
+      "data-expense-panel",
+      new URL(url, location.href).pathname.includes("/expenses"),
+    );
     heading.textContent = panel.dataset.loadingLabel;
     body.textContent = "";
     body.setAttribute("aria-busy", "true");
@@ -120,7 +132,8 @@ if (panel?.showModal) {
     )
       return;
     event.preventDefault();
-    if (saving || !discard()) return;
+    if (saving || (!link.hasAttribute("data-panel-discard") && !discard()))
+      return;
     dirty = false;
     if (!panel.open) {
       opener = link;
@@ -148,6 +161,8 @@ if (panel?.showModal) {
         ? values
         : new URLSearchParams(values);
     form.setAttribute("aria-busy", "true");
+    const submitter = event.submitter;
+    if (submitter) submitter.disabled = true;
     try {
       const response = await fetch(form.action, { method: "POST", body: data });
       if (response.redirected && response.ok) {
@@ -166,10 +181,13 @@ if (panel?.showModal) {
       const error = document.createElement("p");
       error.className = "alert";
       error.setAttribute("role", "alert");
+      error.tabIndex = -1;
       error.textContent = panel.dataset.errorLabel;
       form.prepend(error);
+      error.focus();
     } finally {
       saving = false;
+      if (submitter) submitter.disabled = false;
       form.removeAttribute("aria-busy");
     }
   });

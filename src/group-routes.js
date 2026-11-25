@@ -282,6 +282,7 @@ export function mountGroups(
         form,
         categories: expenses.categories,
         places: precision(req.group.currency),
+        todayDate: today(),
         error,
       },
     );
@@ -299,11 +300,20 @@ export function mountGroups(
       items: expenses.deleted(id(req)),
     }),
   );
-  scoped.get("/expenses/:expenseId", (req, res) =>
+  scoped.get("/expenses/:expenseId", (req, res) => {
+    const expenseId = positiveId(req.params.expenseId);
+    const details = expenses.history(id(req), expenseId);
+    if (details.expense.deleted_at) throw new InputError("notFound", 404);
+    const saved = req.session.savedExpense;
+    const confirmed =
+      saved?.groupId === id(req) && saved.expenseId === expenseId;
+    if (confirmed) delete req.session.savedExpense;
     render(res, "expenseDetail", "expenseDetail", {
-      expense: expenses.find(id(req), req.params.expenseId),
-    }),
-  );
+      ...details,
+      members: groups.allMembers(id(req)),
+      notice: confirmed ? "saved" : null,
+    });
+  });
   scoped.get("/expenses/:expenseId/edit", (req, res) =>
     expenseView(req, res, expenses.find(id(req), req.params.expenseId)),
   );
@@ -369,6 +379,7 @@ export function mountGroups(
         req.body,
         files,
       );
+      req.session.savedExpense = { groupId: id(req), expenseId };
       res.redirect(303, base(req) + "/expenses/" + expenseId);
     } catch (error) {
       if (!(error instanceof InputError) || error.status === 404) throw error;

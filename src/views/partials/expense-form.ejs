@@ -3,11 +3,11 @@ const expense = form.expense;
 const prefix = 'expense';
 %>
 <form method="post" action="<%= expense ? root + '/' + expense.id + '/edit' : root %>" enctype="multipart/form-data"
-  class="stack expense-form" data-expense-form data-places="<%= places %>">
+  class="stack expense-form" data-expense-form data-places="<%= places %>" data-currency="<%= currentGroup.currency %>" data-split-error="<%= t('splitError') %>">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <% if (expense) { %><input type="hidden" name="version" value="<%= expense.version %>"><% } %>
   <div class="form-columns">
-    <label><%= t('expenseTitle') %><input name="title" value="<%= form.titleValue ?? expense?.title ?? '' %>" maxlength="120" required></label>
+    <label><%= t('expenseTitle') %><input name="title" autofocus value="<%= form.titleValue ?? expense?.title ?? '' %>" maxlength="120" required></label>
     <label><%= t('amount') %> · <%= currentGroup.currency %>
       <input name="amount" value="<%= form.amount %>" inputmode="decimal" placeholder="<%= places ? '0.' + '0'.repeat(places) : '0' %>" maxlength="20" required>
     </label>
@@ -22,26 +22,22 @@ const prefix = 'expense';
         </label>
         <label><%= t('category') %>
           <select name="category">
-            <% const category = form.categoryValue ?? expense?.category_code ?? 'other'; %>
+            <% const category = form.categoryValue ?? expense?.category_code ?? form.defaultCategory; %>
             <% for (const code of categories) { %><option value="<%= code %>" <%= category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
           </select>
         </label>
   </div>
-  <% if (!expense) { %><details class="expense-options" <%= form.method === 'equal' ? '' : 'open' %>><summary><%= t('expenseOptions') %></summary><% } %>
-    <div class="stack">
-      <div class="form-columns">
-        <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
+  <section class="expense-split stack" aria-labelledby="expense-split-title">
+    <h2 id="expense-split-title"><%= t('expenseSplit') %></h2>
         <label><%= t('splitMethod') %>
           <select name="method">
             <% for (const method of ['equal', 'exact', 'percent']) { %><option value="<%= method %>" <%= form.method === method ? 'selected' : '' %>><%= t(method) %></option><% } %>
           </select>
         </label>
-      </div>
-      <label><%= t('description') %><textarea name="description" rows="3" maxlength="2000"><%= form.descriptionValue ?? expense?.description ?? '' %></textarea></label>
       <fieldset class="stack" data-participants>
         <legend><%= t('participants') %></legend>
         <p class="hint" data-split-help data-equal="<%= t('equalHint') %>" data-exact="<%= t('exactHint') %>" data-percent="<%= t('percentHint') %>"><%= t(form.method + 'Hint') %></p>
-        <output class="hint" data-share-total data-label="<%= t('sharesEntered') %>" aria-live="polite"></output>
+
         <% for (const member of form.participants) { %>
           <div class="participant-row" data-participant>
             <label class="check-label"><input type="checkbox" name="participants" value="<%= member.id %>" <%= member.selected ? 'checked' : '' %>>
@@ -51,17 +47,34 @@ const prefix = 'expense';
             <output data-preview></output>
           </div>
         <% } %>
+        <output class="hint split-total" data-share-total data-label="<%= t('sharesEntered') %>" data-remaining="<%= t('unallocatedAmount') %>" aria-live="polite"></output>
       </fieldset>
-      <div class="stack">
-        <label><%= t('receipts') %><input type="file" name="receipts" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" aria-describedby="<%= prefix %>-receipt-help"></label>
+  </section>
+  <% const dateFormat = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
+     const submittedDate = new Date(form.date + 'T00:00:00Z');
+     const optionsOpen = error || expense?.description || expense?.receipts.length || (expense && expense.date !== todayDate);
+  %>
+  <details class="expense-options" <%= optionsOpen ? 'open' : '' %>>
+    <summary><%= t('expenseOptions') %><span class="hint" data-expense-date-label><%= Number.isNaN(submittedDate.getTime()) ? '' : dateFormat.format(submittedDate) %></span></summary>
+    <div class="stack">
+      <label><%= t('expenseDate') %><input name="date" type="date" value="<%= form.date %>" required></label>
+      <label><%= t('description') %><textarea name="description" rows="3" maxlength="2000"><%= form.descriptionValue ?? expense?.description ?? '' %></textarea></label>
+      <div class="stack expense-attachments">
+        <label for="<%= prefix %>-receipts"><%= t('receipts') %></label>
+        <input id="<%= prefix %>-receipts" type="file" name="receipts" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" aria-describedby="<%= prefix %>-receipt-help">
         <p class="hint" id="<%= prefix %>-receipt-help"><%= t('receiptHelp') %></p>
+        <ul data-selected-receipts aria-live="polite" hidden></ul>
         <% for (const receipt of expense?.receipts ?? []) { %>
-          <label class="check-label"><input name="removeReceipts" type="checkbox" value="<%= receipt.storage_key %>"><span><%= t('removeReceipt') %> · <%= receipt.original_filename %></span></label>
+          <div class="expense-attachment">
+            <a href="<%= root %>/<%= expense.id %>/receipts/<%= receipt.storage_key %>"><%= receipt.original_filename %></a>
+            <label class="check-label"><input name="removeReceipts" type="checkbox" value="<%= receipt.storage_key %>"><span><%= t('removeReceipt') %> <span class="sr-only"><%= receipt.original_filename %></span></span></label>
+          </div>
         <% } %>
       </div>
     </div>
-  <% if (!expense) { %></details><% } %>
-  <div class="row"><button class="primary"><%= t('save') %></button>
-    <a <% if (expense) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a>
+  </details>
+  <div class="row expense-form-actions">
+    <a <% if (expense) { %>data-panel-link data-panel-discard<% } else { %>data-panel-cancel<% } %> href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a>
+    <button type="submit" class="primary"><%= t('saveExpense') %></button>
   </div>
 </form>

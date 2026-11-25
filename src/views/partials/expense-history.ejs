@@ -1,0 +1,25 @@
+  <% const byId = new Map(members.map((m) => [m.id, m.name]));
+     const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
+  %>
+  <div class="stack">
+    <% for (const event of history) { %>
+      <article class="panel">
+        <h3><%= t('audit_' + event.action) %></h3>
+        <p><%= event.actor_name %> · <%= timestamp.format(event.at) %></p>
+        <div class="settings-grid stack">
+          <% for (const side of ['before', 'after']) { const value = event[side]; if (!value) continue; %>
+            <div class="stack">
+              <h4><%= t(side) %></h4>
+              <strong><%= value.title %> · <%= money(value.amountMinor, value.currency) %></strong>
+              <p><%= dateLabel(value.date) %> · <%= t(value.category) %> · <%= t(value.splitMethod) %></p>
+              <p><%= t('payer') %> · <%= byId.get(value.payerMembershipId) %></p>
+              <% if (value.description) { %><p class="expense-memo"><%= value.description %></p><% } %>
+              <ul><% for (const share of value.allocations) { %><li><%= byId.get(share.membershipId) %> · <%= money(share.amountMinor, value.currency) %></li><% } %></ul>
+              <p><%= t('receipts') %> · <%= value.receipts.length %></p>
+              <% if (value.deletedAt) { %><p><%= t('audit_delete') %></p><% } %>
+            </div>
+          <% } %>
+        </div>
+      </article>
+    <% } %>
+  </div>

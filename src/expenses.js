@@ -11,6 +11,21 @@ import { maxReceipts } from "./receipts.js";
 
 const methods = ["equal", "exact", "percent"];
 const pageSize = 30;
+const periods = ["all", "thisMonth", "previousMonth", "last12Months", "custom"];
+
+function periodDates(period) {
+  const [year, month] = today().split("-").map(Number);
+  const start =
+    period === "last12Months"
+      ? month - 12
+      : period === "previousMonth"
+        ? month - 2
+        : month - 1;
+  const end = period === "previousMonth" ? month - 1 : month;
+  const day = (monthIndex, dayOfMonth) =>
+    new Date(Date.UTC(year, monthIndex, dayOfMonth)).toISOString().slice(0, 10);
+  return [day(start, 1), day(end, 0)];
+}
 const region = "Europe/Ljubljana";
 const dateFormatter = new Intl.DateTimeFormat("en", {
   timeZone: region,
@@ -113,11 +128,13 @@ export function expenseService(db, groups) {
 
   function filters(groupId, query) {
     const { from, to, category, payer, participant, month } = query;
+    const period = query.period ?? (from || to || month ? "custom" : "all");
     const sort = query.sort || "newest";
     const search =
       typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
     const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
     if (
+      !periods.includes(period) ||
       (from && !validDate(from)) ||
       (to && !validDate(to)) ||
       (from && to && from > to) ||
@@ -141,6 +158,10 @@ export function expenseService(db, groups) {
         "(instr(case_fold(e.title), case_fold(?)) > 0 OR instr(case_fold(e.description), case_fold(?)) > 0)",
       );
       args.push(search, search);
+    }
+    if (period !== "all" && period !== "custom") {
+      where.push("e.date BETWEEN ? AND ?");
+      args.push(...periodDates(period));
     }
     if (month) {
       where.push("e.date BETWEEN ? AND ?");
@@ -173,6 +194,7 @@ export function expenseService(db, groups) {
       args,
       page,
       values: {
+        period,
         from,
         to,
         category,
@@ -241,6 +263,9 @@ export function expenseService(db, groups) {
         ["largest", "e.amount_minor DESC, e.date DESC, e.id DESC"],
         ["smallest", "e.amount_minor ASC, e.date DESC, e.id DESC"],
         ["title", "case_fold(e.title) ASC, e.id DESC"],
+        ["titleDescending", "case_fold(e.title) DESC, e.id DESC"],
+        ["payerAscending", "case_fold(u.name) ASC, e.id DESC"],
+        ["payerDescending", "case_fold(u.name) DESC, e.id DESC"],
       ]);
       if (!ordering.has(values.sort)) throw new InputError("filterError");
       const rows = db
@@ -267,12 +292,22 @@ export function expenseService(db, groups) {
           )
           .get(group.id, userId)?.method ||
         "equal";
+      const lastCategory = previous
+        ? null
+        : db
+            .prepare(
+              `SELECT json_extract(after_json, '$.category') AS category FROM audit_events
+         WHERE group_id = ? AND actor_id = ? AND entity_kind = 'expense'
+           AND action = 'create' ORDER BY id DESC LIMIT 1`,
+            )
+            .get(group.id, userId)?.category;
       const memberList = groups.allMembers(group.id);
       const previousIds = new Set(
         previous?.allocations.map(({ membership_id }) => membership_id) ?? [],
       );
       return {
         expense: previous,
+        defaultCategory: categorySet.has(lastCategory) ? lastCategory : "other",
         method,
         date: previous?.date || today(),
         amount: previous
