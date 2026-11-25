@@ -32,14 +32,11 @@
   }
 %>
   <div class="stack">
-    <section class="panel">
-      <div class="row spread">
-        <h2><%= t('statisticsFilters') %></h2>
-        <a class="button" href="<%= root %>/export?from=<%= period.from %>&amp;to=<%= period.to %>"><%= t('exportData') %></a>
-      </div>
-      <form class="stack" method="get" action="<%= root %>" data-statistics-filters>
+    <section class="filter-strip">
+      <% const advancedCount = [report.category,report.payer,report.participant,report.member,report.comparison==='previousPeriod'].filter(Boolean).length; %>
+      <form method="get" action="<%= root %>" data-statistics-filters>
         <input type="hidden" name="tab" value="<%= tab %>">
-        <div class="form-columns">
+        <div class="toolbar">
           <label><%= t('reportPeriod') %>
             <select name="preset">
               <% for (const key of ['thisMonth', 'previousMonth', 'last12Months', 'year', 'custom']) { %>
@@ -50,6 +47,13 @@
           <label data-report-preset="year"><%= t('year') %><input type="number" name="year" min="1000" max="9999" value="<%= period.year %>"></label>
           <label data-report-preset="custom"><%= t('dateFrom') %><input type="date" name="from" value="<%= period.preset === 'custom' ? period.from : '' %>"></label>
           <label data-report-preset="custom"><%= t('dateTo') %><input type="date" name="to" value="<%= period.preset === 'custom' ? period.to : '' %>"></label>
+          <div class="filter-actions">
+            <%- include('filter-button',{controls:'report-filters',activeCount:advancedCount}) %>
+            <button class="primary"><%= t('filter') %></button>
+            <a class="button export-action" href="<%= root %>/export?from=<%= period.from %>&amp;to=<%= period.to %>"><%= t('exportData') %></a>
+          </div>
+        </div>
+        <div class="form-columns filter-extra" id="report-filters">
           <label><%= t('category') %>
             <select name="category"><option value=""><%= t('all') %></option>
               <% for (const code of categories) { %><option value="<%= code %>" <%= report.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
@@ -71,9 +75,10 @@
             </select>
           </label>
         </div>
-        <div class="row"><button class="primary"><%= t('filter') %></button><a href="<%= root %>"><%= t('clearFilters') %></a></div>
       </form>
-      <p class="stack"><%= periodText(period) %></p>
+      <div class="row filter-caption"><span><%= periodText(period) %></span>
+        <% if (advancedCount || period.preset !== 'thisMonth') { %><a href="<%= root %>?tab=<%= tab %>"><%= t('clearFilters') %></a><% } %>
+      </div>
     </section>
     <nav class="tabs" aria-label="<%= t('statistics') %>">
       <% for (const item of tabs) { const qs=new URLSearchParams(filters); qs.set('tab',item); %>
@@ -137,7 +142,7 @@
       <div class="settings-grid"><section class="panel">
         <h2><%= t('spendingTrend') %></h2>
         <% if (report.total > 0n) { %>
-          <%- include('money-chart', { chartType: 'line', labels: report.trend.map(({ label }) => label),
+          <%- include('money-chart', { chartType: 'line', aggregateDays:true, labels: report.trend.map(({ label }) => label),
             series: [{ label: t('periodSpending'), values: report.trend.map(({ amount }) => amount) }] }) %>
         <% } else { %><p><%= t('noExpenses') %></p><% } %>
         <% if (report.total > 0n) { %>

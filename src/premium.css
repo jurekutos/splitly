@@ -21,38 +21,48 @@
 :root {
   --bg: #f3f6fb;
   --surface: #fff;
-  --sidebar: #fbfdff;
+  --sidebar: #142644;
   --raised: #edf2fa;
   --text: #17263d;
   --muted: #54657c;
   --line: #d3deed;
   --control-line: #8396b1;
-  --accent: #235ccb;
+  --accent: #2058d2;
+  --chart-primary: #3568e4;
+  --chart-secondary: #318b82;
+  --chart-tertiary: #8667a6;
+  --chart-grid: #dce5f2;
+  --chart-tooltip: #142644;
   --button-text: #fff;
   --tint: #e6eeff;
   --danger: #ac2847;
   --success: #137253;
   --warning: #86520f;
   --focus: #235ccb;
-  --depth: 0 12px 36px #1a344310;
+  --depth: 0 2px 8px #172b4e0b;
 }
 :root[data-theme="dark"] {
   --bg: #101c30;
   --surface: #1b2c46;
-  --sidebar: #14243d;
+  --sidebar: #0d192b;
   --raised: #223652;
   --text: #f4f7fc;
   --muted: #b3c2d9;
   --line: #3c506c;
   --control-line: #7389a8;
   --accent: #8fbaff;
+  --chart-primary: #78a8ff;
+  --chart-secondary: #5cbdb0;
+  --chart-tertiary: #b895d5;
+  --chart-grid: #344964;
+  --chart-tooltip: #101c30;
   --button-text: #10233f;
   --tint: #293f61;
   --danger: #ffacbb;
   --success: #86dfb4;
   --warning: #f3cd7c;
   --focus: #9ec5ff;
-  --depth: 0 14px 40px #080e1f30;
+  --depth: 0 2px 9px #080e1f29;
 }
 body {
   font-family: Inter, system-ui, sans-serif;
@@ -296,7 +306,7 @@ button:not(.primary):hover {
 }
 .app-main {
   width: 100%;
-  max-width: 100rem;
+  max-width: 90rem;
   margin: 0 auto;
   min-width: 0;
   padding: 0 clamp(1rem, 2.7vw, 2.7rem) 3rem;

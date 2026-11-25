@@ -157,6 +157,7 @@
   "comparisonExplanation": "Verglichen werden der Kalendermonat und das Kalenderjahr des Enddatums mit dem jeweiligen vorigen Monat und Jahr. Kategorie- und Mitgliederfilter gelten weiterhin.",
   "monthComparison": "Veränderung gegenüber dem Vormonat",
   "yearComparison": "Veränderung gegenüber dem Vorjahr",
+  "sevenDayChart": "Die Balken bündeln Ausgaben in Sieben-Tage-Zeiträumen. Die Tagesbeträge stehen unten.",
   "spendingTrend": "Ausgabenentwicklung",
   "monthlyTotals": "Monatssummen",
   "yearlyTotals": "Jahressummen",

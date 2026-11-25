@@ -1,5 +1,7 @@
-<section class="panel kpi">
-  <h2 class="kpi-label"><%= label %></h2>
+<section class="panel kpi <%= typeof emphasis !== 'undefined' && emphasis ? 'kpi-emphasis' : '' %>">
+  <div class="kpi-heading"><h2 class="kpi-label"><%= label %></h2>
+    <% if (typeof metricIcon !== 'undefined') { %><span class="metric-icon"><%- include('icon',{name:metricIcon}) %></span><% } %>
+  </div>
   <strong class="<%= typeof tone === 'undefined' ? '' : tone %>"><%= value %></strong>
   <% if (typeof detail !== 'undefined' && detail) { %><small><%= detail %></small><% } %>
 </section>

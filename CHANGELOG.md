@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 5.1 · Visual polish
+
+- Refined the navy navigation, typography, tables, transaction details and responsive surfaces.
+- Added compact filter toolbars, clearer dashboard KPIs and payment suggestions, and a Create Group modal using the existing form.
+- Grouped long daily spending charts into seven-day windows for display, with exact daily values still available. Category charts use horizontal bars.
+
 ## Phase 5 · Premium interface
 
 - Reworked the public pages and authenticated shell using Inter, light and dark navy themes, and shared components.

@@ -1,3 +1,9 @@
+# Phase 5.1 decisions
+
+- The visual polish is confined to style, EJS and browser code. Ledger values, routes and database tables are unchanged.
+- A daily spending series of at least 21 days is grouped into consecutive seven-day windows starting at the first selected day. Any shorter final window is shown as-is. Aggregation uses exact minor units. The daily values remain available below the chart.
+- Create Group reuses the existing CSRF-protected form inside a native dialog. The form remains available in a disclosure when JavaScript is unavailable.
+
 # Phase 5 decisions
 
 - Layout uses EJS, CSS/Tailwind and same-origin JavaScript. Dialogs reuse the authorized server-rendered pages and their forms. The same links work as standalone pages if JavaScript is disabled.

@@ -5,15 +5,17 @@
      const pageUrl = (patch) => root + '?' + new URLSearchParams(Object.fromEntries(Object.entries({...filters,...patch}).filter(([,value]) => value)));
      const display = (key,value) => ['payer','participant'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : value;
   %>
-  <form method="get" action="<%= root %>" class="panel filter-box">
+  <form method="get" action="<%= root %>" class="filter-strip filter-box">
     <div class="toolbar">
       <label><%= t('searchExpenses') %><input type="search" name="q" value="<%= filters.q %>" maxlength="120"></label>
       <label><%= t('dateFrom') %><input type="date" name="from" value="<%= filters.from || '' %>"></label>
       <label><%= t('dateTo') %><input type="date" name="to" value="<%= filters.to || '' %>"></label>
-      <button><%= t('filter') %></button>
+      <div class="filter-actions">
+        <%- include('filter-button',{controls:'expense-filters',activeCount:active.filter(([key])=>['month','category','payer','participant','sort'].includes(key)).length}) %>
+        <button class="primary"><%= t('filter') %></button>
+      </div>
     </div>
-    <details class="stack">
-      <summary><%- include('icon',{name:'filters'}) %> <%= t('moreFilters') %></summary>
+    <div id="expense-filters" class="filter-extra">
       <div class="form-columns">
         <label><%= t('month') %><input type="month" name="month" value="<%= filters.month || '' %>"></label>
         <label><%= t('category') %><select name="category"><option value=""><%= t('all') %></option>
@@ -27,8 +29,7 @@
           <% for (const key of ['newest','oldest','largest','smallest','title']) { %><option value="<%= key %>" <%= filters.sort === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
         </select></label>
       </div>
-      <button class="stack"><%= t('filter') %></button>
-    </details>
+    </div>
     <% if (active.length) { %><div class="chips">
       <% for (const [key, value] of active) { %>
         <a class="chip" href="<%= pageUrl({[key]:null}) %>" title="<%= t('removeFilter') %>"><%= display(key,value) %> ×</a>
@@ -81,8 +82,15 @@
     <a data-panel-cancel href="<%= root %>"><%= t('expenses') %></a>
   </div>
   <section class="panel">
-    <h2><%= expense.title %> · <%= money(expense.amount_minor, expense.currency) %></h2>
-    <p><%= expense.date %> · <%= t(expense.category_code) %> · <%= t('payer') %> <%= expense.payer_name %></p>
+    <div class="record-summary">
+      <span class="category-icon"><%- include('icon',{name:expense.category_code}) %></span>
+      <div><p><%= t(expense.category_code) %></p><h2><%= expense.title %></h2></div>
+      <strong><%= money(expense.amount_minor, expense.currency) %></strong>
+    </div>
+    <dl class="record-meta">
+      <div><dt><%= t('expenseDate') %></dt><dd><time datetime="<%= expense.date %>"><%= expense.date %></time></dd></div>
+      <div><dt><%= t('payer') %></dt><dd><%= expense.payer_name %></dd></div>
+    </dl>
     <% if (expense.description) { %><p class="expense-memo"><%= expense.description %></p><% } %>
     <div class="stack">
       <h3><%= t('participants') %> · <%= t(expense.split_method) %></h3>

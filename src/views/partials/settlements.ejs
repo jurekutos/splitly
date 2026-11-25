@@ -10,11 +10,18 @@
   %>
   <section class="panel stack" id="payments">
     <h2><%= t('recordedPayments') %></h2>
-    <form method="get" action="<%= root %>#payments" class="stack">
-      <div class="form-columns">
+    <form method="get" action="<%= root %>#payments" class="filter-strip">
+      <div class="toolbar">
         <label><%= t('searchPayments') %><input type="search" name="q" value="<%= f.q %>" maxlength="120"></label>
         <label><%= t('dateFrom') %><input type="date" name="from" value="<%= f.from || '' %>"></label>
         <label><%= t('dateTo') %><input type="date" name="to" value="<%= f.to || '' %>"></label>
+        <div class="filter-actions">
+          <%- include('filter-button',{controls:'payment-filters',activeCount:[f.member,f.status,f.sort!=='newest'].filter(Boolean).length}) %>
+          <button class="primary"><%= t('filter') %></button>
+          <a href="<%= root %>#payments"><%= t('clearFilters') %></a>
+        </div>
+      </div>
+      <div class="form-columns filter-extra" id="payment-filters">
         <label><%= t('member') %><select name="member"><option value=""><%= t('all') %></option>
           <% for (const member of listing.members) { %><option value="<%= member.id %>" <%= String(member.id) === f.member ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option><% } %>
         </select></label>
@@ -25,7 +32,7 @@
           <% for (const key of ['newest','oldest','largest','smallest']) { %><option value="<%= key %>" <%= f.sort === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
         </select></label>
       </div>
-      <div class="row"><button><%= t('filter') %></button><a href="<%= root %>#payments"><%= t('clearFilters') %></a></div>
+
     </form>
     <% if (!listing.rows.length) { %><p><%= t('noSettlements') %></p><% } else { %>
       <table class="data-table desktop-table">
@@ -52,7 +59,7 @@
   </section>
 <% } else if (screen === 'settlementForm') { %>
   <section class="panel">
-    <p><%= t('settlementPolicy') %></p>
+    <p class="form-guidance"><%= t('settlementPolicy') %></p>
     <% if (maxAmount !== undefined) { %><p class="stack"><strong><%= t('maxPayment') %> · <%= money(maxAmount, currency) %></strong></p><% } %>
     <form method="post" action="<%= payment ? root + '/' + payment.id + '/edit' : root %>" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -121,8 +128,15 @@
     <a data-panel-cancel href="<%= root %>"><%= t('settlements') %></a>
   </div>
   <section class="panel">
-    <h2><%= payment.sender_name %> → <%= payment.recipient_name %> · <%= money(payment.amount_minor, payment.currency) %></h2>
-    <p><%= payment.date %> · <%= t('recordedBy') %> <%= payment.recorded_by %></p>
+    <div class="record-summary">
+      <span class="category-icon"><%- include('icon',{name:'settlements'}) %></span>
+      <h2><%= payment.sender_name %> → <%= payment.recipient_name %></h2>
+      <strong><%= money(payment.amount_minor, payment.currency) %></strong>
+    </div>
+    <dl class="record-meta">
+      <div><dt><%= t('settlementDate') %></dt><dd><time datetime="<%= payment.date %>"><%= payment.date %></time></dd></div>
+      <div><dt><%= t('recordedBy') %></dt><dd><%= payment.recorded_by %></dd></div>
+    </dl>
     <% if (payment.reversed_at) { %><p><strong><%= t('reversed') %></strong> · <%= dateTime.format(payment.reversed_at) %></p><% } %>
     <% if (payment.note) { %><p class="expense-memo stack"><%= payment.note %></p><% } %>
   </section>

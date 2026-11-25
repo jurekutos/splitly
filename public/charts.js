@@ -1,5 +1,4 @@
-const filter = document.querySelector("[data-statistics-filters]");
-if (filter) {
+for (const filter of document.querySelectorAll("[data-statistics-filters]")) {
   const preset = filter.elements.preset;
   const fields = filter.querySelectorAll("[data-report-preset]");
   const update = () => {
@@ -15,92 +14,116 @@ if (filter) {
 }
 
 function renderCharts() {
+  if (typeof window.Chart !== "function") return;
+  const { lang } = document.documentElement;
   const style = getComputedStyle(document.documentElement);
+  const color = (token) => style.getPropertyValue(token).trim();
   const palette = [
-    style.getPropertyValue("--accent").trim(),
-    "#16846b",
-    "#b26b2d",
-    "#8066c5",
-  ];
-  const categoryColors = {
-    groceries: "#27896a",
-    housing: "#5773cb",
-    utilities: "#8a63bc",
-    dining: "#b36734",
-    transport: "#2583a3",
-    travel: "#466db7",
-    health: "#b35373",
-    pets: "#a27738",
-    leisure: "#6461c0",
-    household: "#457a80",
-    other: "#70839d",
-    gifts: "#a45596",
-    internet: "#2b87a4",
-    phone: "#7485cc",
-  };
-  const text = style.getPropertyValue("--text").trim();
-  const grid = style.getPropertyValue("--line").trim();
-
-  if (typeof window.Chart === "function") {
-    for (const root of document.querySelectorAll("[data-money-chart]")) {
-      const config = JSON.parse(root.dataset.moneyChart);
-      const format = new Intl.NumberFormat(document.documentElement.lang, {
-        style: "currency",
-        currency: config.currency,
-      });
-      const datasets = config.series.map(({ label, values }, index) => ({
-        label,
-        data: values.map(Number),
-        borderColor: palette[index % palette.length],
-        backgroundColor: config.keys
-          ? config.keys.map((key) => categoryColors[key] || palette[0])
-          : palette[index % palette.length],
-        fill: false,
-        borderDash: index ? [5, 4] : [],
-        borderRadius: 4,
-        pointRadius: config.labels.length > 20 ? 0 : 3,
-      }));
-      root.hidden = false;
-      const canvas = root.querySelector("canvas");
-      window.Chart.getChart(canvas)?.destroy();
-      new window.Chart(canvas, {
-        type: config.type,
-        data: { labels: config.labels, datasets },
-        options: {
-          color: text,
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          interaction: { mode: "index", intersect: false },
-          scales: {
-            x: {
-              ticks: { color: text, maxTicksLimit: 10 },
-              grid: { display: false },
-            },
-            y: {
-              beginAtZero: true,
-              ticks: { color: text, callback: (value) => format.format(value) },
-              grid: { color: grid },
-            },
+    "--chart-primary",
+    "--chart-secondary",
+    "--chart-tertiary",
+  ].map(color);
+  for (const root of document.querySelectorAll("[data-money-chart]")) {
+    const config = JSON.parse(root.dataset.moneyChart);
+    const format = new Intl.NumberFormat(lang, {
+      style: "currency",
+      currency: config.currency,
+    });
+    const axisFormat = new Intl.NumberFormat(lang, {
+      style: "currency",
+      currency: config.currency,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+    const datasets = config.series.map(({ label, values }, index) => ({
+      label,
+      data: values.map(Number),
+      borderColor: palette[index % palette.length],
+      backgroundColor: palette[index % palette.length],
+      borderWidth: config.type === "line" ? 2.5 : 0,
+      fill: false,
+      borderDash: index ? [5, 4] : [],
+      borderRadius: 5,
+      maxBarThickness: 42,
+      pointRadius: config.labels.length > 20 ? 0 : 3,
+      pointHoverRadius: 5,
+    }));
+    const canvas = root.querySelector("canvas");
+    const horizontal = config.horizontal;
+    root.hidden = false;
+    root.classList.toggle(
+      "category-chart-long",
+      horizontal && config.labels.length > 8,
+    );
+    window.Chart.getChart(canvas)?.destroy();
+    const categories = {
+      ticks: {
+        color: color("--muted"),
+        font: { size: 12 },
+        padding: 6,
+        maxRotation: 0,
+        autoSkip: !horizontal,
+        ...(horizontal ? {} : { maxTicksLimit: 7 }),
+      },
+      grid: { display: false },
+      border: { display: false },
+    };
+    const monetary = {
+      beginAtZero: true,
+      ticks: {
+        color: color("--muted"),
+        font: { size: 12 },
+        padding: 6,
+        maxTicksLimit: 6,
+        callback: (value) => axisFormat.format(value),
+      },
+      grid: { color: color("--chart-grid") },
+      border: { display: false },
+    };
+    new window.Chart(canvas, {
+      type: config.type,
+      data: { labels: config.labels, datasets },
+      options: {
+        color: color("--text"),
+        font: { family: "Inter, system-ui, sans-serif", size: 13 },
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        indexAxis: horizontal ? "y" : "x",
+        layout: { padding: { top: 6, right: 8 } },
+        interaction: {
+          mode: "index",
+          axis: horizontal ? "y" : "x",
+          intersect: false,
+        },
+        scales: {
+          x: horizontal ? monetary : categories,
+          y: horizontal ? categories : monetary,
+        },
+        plugins: {
+          legend: {
+            display: datasets.length > 1,
+            labels: { usePointStyle: true, boxWidth: 8, padding: 16 },
           },
-          plugins: {
-            legend: { display: datasets.length > 1 },
-            tooltip: {
-              callbacks: {
-                label(context) {
-                  const series = config.series[context.datasetIndex];
-                  return (
-                    series.label +
-                    ": " +
-                    format.format(series.values[context.dataIndex])
-                  );
-                },
+          tooltip: {
+            padding: 10,
+            backgroundColor: color("--chart-tooltip"),
+            titleColor: "#fff",
+            bodyColor: "#eef4ff",
+            callbacks: {
+              label(context) {
+                const series = config.series[context.datasetIndex];
+                return (
+                  series.label +
+                  " · " +
+                  format.format(series.values[context.dataIndex])
+                );
               },
             },
           },
         },
-      });
-    }
+      },
+    });
   }
 }
 renderCharts();

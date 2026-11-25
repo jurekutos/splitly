@@ -1,6 +1,6 @@
 <% if (screen === 'groups') { %>
   <div class="row spread expense-actions">
-    <a class="button primary" href="#create-group"><%- include('icon',{name:'plus'}) %><%= t('createGroup') %></a>
+    <a class="button primary" href="#create-group" data-open-create-group><%- include('icon',{name:'plus'}) %><%= t('createGroup') %></a>
     <div class="row segmented">
       <button type="button" data-group-layout="cards" aria-pressed="true"><%= t('cards') %></button>
       <button type="button" data-group-layout="list" aria-pressed="false"><%= t('listView') %></button>
@@ -17,15 +17,16 @@
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <button class="group-card-title" name="group" value="<%= group.id %>"><%= group.name %></button>
         </form>
-        <p><%= group.memberCount %> · <%= t('members') %> · <%= group.currency %></p>
-        <p><%= t('totalDebts') %> · <strong><%= money(group.debt,group.currency) %></strong></p>
-        <a href="<%= groupPath(group.id) %>/manage"><%= t('manageGroup') %></a>
+        <p class="group-meta"><%= group.memberCount %> · <%= t('members') %> <span class="currency-tag"><%= group.currency %></span></p>
+        <div class="group-card-foot"><div><small><%= t('totalDebts') %></small><strong><%= money(group.debt,group.currency) %></strong></div>
+          <a class="icon-button" href="<%= groupPath(group.id) %>/manage" title="<%= t('manageGroup') %>" aria-label="<%= t('manageGroup') %>"><%- include('icon',{name:'settings'}) %></a>
+        </div>
       </article>
     <% } %>
   </div>
-    <section class="panel" id="create-group">
-    <h2><%= t('createGroup') %></h2>
-    <form method="post" action="/app/groups" class="stack">
+  <details class="panel group-create-fallback" id="create-group">
+    <summary><%= t('createGroup') %></summary>
+    <form data-create-group-form method="post" action="/app/groups" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label><%= t('groupName') %><input name="name" maxlength="80" required></label>
       <label><%= t('currency') %>
@@ -33,9 +34,18 @@
           <option value="<%= currency %>" <%= currency === 'EUR' ? 'selected' : '' %>><%= currency %></option>
         <% } %></select>
       </label>
-      <button class="primary"><%= t('createGroup') %></button>
+      <div class="row">
+        <button class="primary"><%= t('createGroup') %></button>
+        <button type="button" data-close-create-group hidden><%= t('cancel') %></button>
+      </div>
     </form>
-  </section>
+  </details>
+  <dialog class="remote-panel create-group-dialog" data-variant="modal" data-create-group-dialog aria-labelledby="create-group-title">
+    <header class="remote-heading"><h2 id="create-group-title"><%= t('createGroup') %></h2>
+      <button type="button" class="icon-button" data-close-create-group aria-label="<%= t('close') %>"><%- include('icon',{name:'close'}) %></button>
+    </header>
+    <div data-create-group-body></div>
+  </dialog>
 <% } else if (screen === 'groupHome') { %>
   <%- include('ledger-dashboard') %>
 <% } else {

@@ -7,7 +7,7 @@
    const categories = [...ledgerView.categories].sort(([a], [b]) => t(a).localeCompare(t(b), locale));
 %>
 <div class="stack">
-  <div class="panel">
+  <div class="filter-strip dashboard-period">
     <form class="period-filter" method="get" action="<%= base %>" data-statistics-filters>
       <label><%= t('reportPeriod') %><select name="preset">
         <% for (const key of ['thisMonth','previousMonth','last12Months','custom']) { %>
@@ -18,20 +18,21 @@
       <label data-report-preset="custom"><%= t('dateTo') %><input type="date" name="to" value="<%= period.to %>"></label>
       <button><%= t('filter') %></button>
     </form>
-    <p class="hint"><%= periodName %></p>
+    <p class="hint period-caption"><%= periodName %></p>
   </div>
   <div class="kpi-grid">
-    <%- include('kpi', { label: t(period.kind === 'month' ? 'monthlyExpenses' : 'periodSpending'), value: money(ledgerView.total, currency), detail: periodName }) %>
-    <%- include('kpi', { label: t('myBalance'), value: money(personal < 0n ? -personal : personal, currency), detail: t(position) + ' · ' + t('allTime'), tone: personal > 0n ? 'money-positive' : personal < 0n ? 'money-negative' : '' }) %>
-    <%- include('kpi', { label: t('totalDebts'), value: money(ledgerView.totalDebt, currency), detail: t('allTime') }) %>
-    <%- include('kpi', { label: t('monthlyAverage'), value: money(ledgerView.average.amount, currency), detail: t(ledgerView.average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete') }) %>
+    <%- include('kpi', { label: t(period.kind === 'month' ? 'monthlyExpenses' : 'periodSpending'), value: money(ledgerView.total, currency), detail: periodName, metricIcon:'expenses', emphasis:true }) %>
+    <%- include('kpi', { label: t('myBalance'), value: money(personal < 0n ? -personal : personal, currency), detail: t(position) + ' · ' + t('allTime'), metricIcon:'settlements', tone: personal > 0n ? 'money-positive' : personal < 0n ? 'money-negative' : '' }) %>
+    <%- include('kpi', { label: t('totalDebts'), value: money(ledgerView.totalDebt, currency), detail: t('allTime'), metricIcon:'groups' }) %>
+    <%- include('kpi', { label: t('monthlyAverage'), value: money(ledgerView.average.amount, currency), detail: t('reportPeriod'), metricIcon:'statistics' }) %>
   </div>
+  <p class="chart-note average-note"><%= t(ledgerView.average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete') %></p>
   <div class="work-grid">
     <div class="stack">
       <section class="panel">
         <div class="row spread"><h2><%= t('spendingTrend') %></h2><a href="<%= base %>/statistics?preset=custom&amp;from=<%= period.from %>&amp;to=<%= period.to %>"><%= t('statistics') %></a></div>
         <% if (ledgerView.total > 0n) { %>
-          <%- include('money-chart', { chartType:'line', labels:ledgerView.trend.map(({ label })=>label), series:[{ label:t('periodSpending'), values:ledgerView.trend.map(({ amount })=>amount) }] }) %>
+          <%- include('money-chart', { chartType:'line', aggregateDays:true, labels:ledgerView.trend.map(({ label })=>label), series:[{ label:t('periodSpending'), values:ledgerView.trend.map(({ amount })=>amount) }] }) %>
           <details><summary><%= t('viewValues') %></summary><ul class="expense-list">
             <% for (const point of ledgerView.trend) { %><li class="row spread"><span><%= point.label %></span><strong><%= money(point.amount, currency) %></strong></li><% } %>
           </ul></details>
@@ -61,7 +62,7 @@
         <p class="hint"><%= t('outstandingExplanation') %></p>
         <ul class="expense-list">
           <% for (const member of ledgerView.rows) { %>
-            <li class="row spread"><span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span>
+            <li class="finance-row"><div class="person"><%- include('initials',{personName:member.name}) %><div><strong><%= member.name %></strong><% if (member.left_at) { %><small><%= t('formerMember') %></small><% } %></div></div>
              <strong class="<%= member.id === currentGroup.membership_id && member.net ? (member.net > 0n ? 'money-positive' : 'money-negative') : '' %>"><%= member.net === 0n ? t('balanced') : t(member.net < 0n ? 'owes' : 'toReceive') + ' ' + money(member.net < 0n ? -member.net : member.net,currency) %></strong></li>
           <% } %>
         </ul>
@@ -70,7 +71,7 @@
         <h2><%= t('recentPeriodExpenses') %></h2>
         <% if (!ledgerView.recent.length) { %><p><%= t('noExpenses') %></p><% } %>
         <ul class="expense-list">
-          <% for (const item of ledgerView.recent) { %><li class="row spread"><div><a data-panel="drawer" href="<%= base %>/expenses/<%= item.id %>"><strong><%= item.title %></strong></a><p class="hint"><%= item.date %> · <%= item.payer_name %></p></div><strong><%= money(item.amount_minor,currency) %></strong></li><% } %>
+          <% for (const item of ledgerView.recent) { %><li class="finance-row"><div class="person"><span class="category-icon"><%- include('icon',{name:item.category_code}) %></span><div><a data-panel="drawer" href="<%= base %>/expenses/<%= item.id %>"><%= item.title %></a><small><%= item.date %> · <%= item.payer_name %></small></div></div><strong class="finance-amount"><%= money(item.amount_minor,currency) %></strong></li><% } %>
         </ul>
         <p class="stack"><a href="<%= base %>/expenses?<%= ledgerView.expenseLink %>"><%= t('viewPeriodExpenses') %></a></p>
       </section>

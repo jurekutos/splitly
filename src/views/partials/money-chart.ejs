@@ -1,8 +1,23 @@
 <%
-  const spec = { type: chartType, labels, keys: typeof chartKeys === 'undefined' ? null : chartKeys, series: series.map(({ label, values }) => ({
-    label, values: values.map((amount) => decimalMoney(amount, currentGroup.currency))
-  })), currency: currentGroup.currency };
+  const horizontal = typeof chartKeys !== 'undefined';
+  const presentation = typeof aggregateDays !== 'undefined' && aggregateDays && labels.length >= 21 &&
+    labels.every(label => /^\d{4}-\d{2}-\d{2}$/.test(label));
+  const dateLabel = new Intl.DateTimeFormat(locale, { month:'short', day:'numeric', timeZone:'UTC' });
+  const shortDate = value => dateLabel.format(new Date(value+'T00:00:00Z'));
+  let chartLabels = labels;
+  let chartSeries = series;
+  if (presentation) {
+    const ranges = [];
+    for (let start = 0; start < labels.length; start += 7) ranges.push([start, Math.min(start+7, labels.length)]);
+    chartLabels = ranges.map(([start,end])=>end-start===1 ? shortDate(labels[start]) : shortDate(labels[start])+' – '+shortDate(labels[end-1]));
+    chartSeries = series.map(({label,values})=>({label,values:ranges.map(([start,end])=>
+      values.slice(start,end).reduce((sum,value)=>sum+BigInt(value),0n))}));
+  }
+  const spec = { type: presentation ? 'bar' : chartType, horizontal, labels:chartLabels, series:chartSeries.map(({label,values})=>({
+    label, values:values.map(amount=>decimalMoney(amount,currentGroup.currency))
+  })), currency:currentGroup.currency };
 %>
-<div class="money-chart" hidden data-money-chart="<%= JSON.stringify(spec) %>">
+<% if (presentation) { %><p class="chart-note"><%= t('sevenDayChart') %></p><% } %>
+<div class="money-chart <%= horizontal ? 'category-chart' : '' %>" hidden data-money-chart="<%= JSON.stringify(spec) %>">
   <canvas aria-hidden="true"></canvas>
 </div>

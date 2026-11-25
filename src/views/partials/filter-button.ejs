@@ -1,0 +1,4 @@
+<button class="filter-toggle" type="button" data-filter-toggle aria-controls="<%= controls %>" aria-expanded="false" hidden>
+  <%- include('icon',{name:'filters'}) %><%= t('moreFilters') %>
+  <% if (activeCount) { %><span class="filter-count"><%= activeCount %></span><% } %>
+</button>

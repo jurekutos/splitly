@@ -157,6 +157,7 @@
   "comparisonExplanation": "Compares the full calendar month and year containing the end date with their previous month and year. Category and member filters still apply.",
   "monthComparison": "Change from the previous month",
   "yearComparison": "Change from the previous year",
+  "sevenDayChart": "Bars group spending into seven-day periods. Daily amounts are listed below.",
   "spendingTrend": "Spending trend",
   "monthlyTotals": "Monthly totals",
   "yearlyTotals": "Yearly totals",
