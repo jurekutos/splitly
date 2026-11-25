@@ -1,4 +1,5 @@
 <%
+  const accessiblePoints = typeof chartPoints !== 'undefined';
   const horizontal = typeof chartKeys !== 'undefined';
   const presentation = typeof aggregateDays !== 'undefined' && aggregateDays && labels.length >= 21 &&
     labels.every(label => /^\d{4}-\d{2}-\d{2}$/.test(label));
@@ -15,9 +16,14 @@
   }
   const spec = { type: presentation ? 'bar' : chartType, horizontal, labels:chartLabels, series:chartSeries.map(({label,values})=>({
     label, values:values.map(amount=>decimalMoney(amount,currentGroup.currency))
-  })), currency:currentGroup.currency };
+  })), currency:currentGroup.currency, points:accessiblePoints ? chartPoints.map(({detail,count})=>({detail,count})) : null,
+    countLabel:accessiblePoints ? t('expenseCount') : null };
 %>
 <% if (presentation) { %><p class="chart-note"><%= t('sevenDayChart') %></p><% } %>
 <div class="money-chart <%= horizontal ? 'category-chart' : '' %>" hidden data-money-chart="<%= JSON.stringify(spec) %>">
-  <canvas aria-hidden="true"></canvas>
+  <% if (accessiblePoints) { %>
+    <canvas tabindex="0" role="img" aria-label="<%= t('spendingTrend') %>" aria-describedby="dashboard-chart-keyboard"></canvas>
+    <p id="dashboard-chart-keyboard" class="sr-only"><%= t('dashboardChartKeyboard') %></p>
+    <p class="sr-only" data-chart-announcement role="status"></p>
+  <% } else { %><canvas aria-hidden="true"></canvas><% } %>
 </div>

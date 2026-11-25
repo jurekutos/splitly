@@ -1,0 +1,13 @@
+<section class="panel">
+  <h2><%= t('periodNet') %></h2>
+  <p><%= t('periodNetExplanation') %></p>
+  <p class="hint"><%= t('periodBalanceScope') %></p>
+  <ul class="expense-list">
+    <% for (const member of rows) { %>
+      <li class="row spread">
+        <div><strong><%= member.name %></strong><p><%= t('allocatedShare') %> · <%= money(member.share,currentGroup.currency) %></p></div>
+        <strong><%= member.net === 0n ? t('balanced') : t(member.net < 0n ? 'owes' : 'toReceive') + ' ' + money(member.net < 0n ? -member.net : member.net,currentGroup.currency) %></strong>
+      </li>
+    <% } %>
+  </ul>
+</section>

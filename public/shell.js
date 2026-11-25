@@ -154,6 +154,7 @@ if (panel?.showModal) {
         dirty = false;
         changed = true;
         if (
+          opener?.hasAttribute("data-panel-refresh") ||
           /\/(expenses|settlements)\/?$/.test(new URL(response.url).pathname)
         ) {
           panel.close();

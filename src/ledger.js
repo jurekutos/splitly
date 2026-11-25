@@ -1,10 +1,10 @@
 import { InputError } from "./audit.js";
 import { today, validDate } from "./expenses.js";
 import {
+  dashboardSpendingChart,
   monthRange,
   monthlyAverage,
   reportPeriod,
-  spendingChart,
 } from "./report-periods.js";
 
 export function expensePeriod(query) {
@@ -111,6 +111,11 @@ export function ledgerService(db, groups, expenses) {
     expenseEntries(" AND e.date BETWEEN ? AND ?"),
   );
 
+  const periodExpenses = db.prepare(`
+    SELECT date, category_code, amount_minor FROM expenses
+    WHERE group_id = ? AND deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date, id
+  `);
+
   function allTime(groupId, excludedSettlement = 0) {
     const balances = new Map();
     // A positive net is a receivable. A payment increases its sender's net and decreases its recipient's.
@@ -177,20 +182,10 @@ export function ledgerService(db, groups, expenses) {
     };
   }
 
-  function dashboard(groupId, query) {
-    const period = expensePeriod(query);
-    const range = {
-      from: period.from,
-      to: period.kind === "custom" ? period.to : undefined,
-      month: period.kind === "month" ? period.month : undefined,
-    };
-    const recent = expenses.list(groupId, range).items.slice(0, 6);
+  function periodBalances(groupId, period) {
     const net = new Map();
     const shares = new Map();
-    const categories = new Map();
-    const daily = new Map();
-    let total = 0n;
-    for (const { member_id, amount, category, date } of periodEntries.iterate(
+    for (const { member_id, amount, category } of periodEntries.iterate(
       groupId,
       period.from,
       period.to,
@@ -200,15 +195,9 @@ export function ledgerService(db, groups, expenses) {
     )) {
       const minor = BigInt(amount);
       add(net, member_id, minor);
-      if (category) {
-        add(categories, category, minor);
-        add(daily, date, minor);
-        total += minor;
-      } else {
-        add(shares, member_id, -minor);
-      }
+      if (!category) add(shares, member_id, -minor);
     }
-    const rows = groups
+    return groups
       .allMembers(groupId)
       .filter((member) => !member.left_at || net.has(member.id))
       .map((member) => ({
@@ -216,25 +205,40 @@ export function ledgerService(db, groups, expenses) {
         share: shares.get(member.id) ?? 0n,
         net: net.get(member.id) ?? 0n,
       }));
-    const expenseLink = new URLSearchParams(
-      Object.entries(range).filter(([, value]) => value !== undefined),
-    ).toString();
+  }
+
+  function dashboard(groupId, query) {
+    const period = expensePeriod(query);
+    const range = { from: period.from, to: period.to };
+    const recent = expenses.list(groupId, range).items.slice(0, 5);
+    const categories = new Map();
+    const daily = new Map();
+    let total = 0n;
+    for (const { date, category_code, amount_minor } of periodExpenses.iterate(
+      groupId,
+      period.from,
+      period.to,
+    )) {
+      const amount = BigInt(amount_minor);
+      const point = daily.get(date) ?? { date, amount: 0n, count: 0 };
+      point.amount += amount;
+      point.count++;
+      daily.set(date, point);
+      add(categories, category_code, amount);
+      total += amount;
+    }
+    const expenseLink = new URLSearchParams(range).toString();
     return {
       ...overview(groupId),
       period,
       recent,
-      rowsForPeriod: rows,
       total,
       average: monthlyAverage(total, period),
       categories,
-      trend: spendingChart(
-        [...daily].sort().map(([date, amount]) => ({ date, amount })),
-        period.from,
-        period.to,
-      ),
+      trend: dashboardSpendingChart(daily.values(), period),
       expenseLink,
     };
   }
 
-  return { allTime, overview, dashboard, balanceEvolution };
+  return { allTime, overview, dashboard, balanceEvolution, periodBalances };
 }

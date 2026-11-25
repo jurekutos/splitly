@@ -5,19 +5,26 @@ import { customRange, reportPeriod } from "./report-periods.js";
 
 export function mountStatistics(
   scoped,
-  { db, groups, statistics, exportData, render, limit, categories },
+  { db, groups, ledger, statistics, exportData, render, limit, categories },
 ) {
   function page(req, res, query, error = null, status = 200) {
-    const report = transaction(
+    const tabs = ["overview", "categories", "people", "trends", "settlements"];
+    const tab = tabs.includes(req.query.tab) ? req.query.tab : "overview";
+    const { report, periodBalances } = transaction(
       db,
       () => {
         groups.requireGroup(req.user.id, req.group.id);
-        return statistics.report(req.group.id, query);
+        const report = statistics.report(req.group.id, query);
+        return {
+          report,
+          periodBalances:
+            tab === "settlements"
+              ? ledger.periodBalances(req.group.id, report.period)
+              : null,
+        };
       },
       { readOnly: true },
     );
-    const tabs = ["overview", "categories", "people", "trends", "settlements"];
-    const tab = tabs.includes(req.query.tab) ? req.query.tab : "overview";
     const filters = new URLSearchParams({
       tab,
       preset: report.period.preset,
@@ -38,6 +45,7 @@ export function mountStatistics(
     }
     return render(res.status(status), "statistics", "statistics", {
       report,
+      periodBalances,
       categories,
       filters,
       tabs,

@@ -111,14 +111,34 @@ export function timeBuckets(from, to, maximum = 24) {
   return result;
 }
 
-export function spendingChart(rows, from, to) {
-  const buckets = timeBuckets(from, to);
-  let index = 0;
-  const values = buckets.map(() => 0n);
-  for (const { date, amount } of rows) {
-    while (index < buckets.length && date > buckets[index].to) index++;
-    if (index < buckets.length && date >= buckets[index].from)
-      values[index] += BigInt(amount);
+export function dashboardSpendingChart(rows, { from, to, preset }) {
+  const day = 86_400_000;
+  const first = Date.parse(from + "T00:00:00Z");
+  const last = Date.parse(to + "T00:00:00Z");
+  const length = (last - first) / day + 1;
+  const long = preset === "last12Months" || length > 62;
+  const dateAt = (offset) =>
+    new Date(first + offset * day).toISOString().slice(0, 10);
+  const buckets = [];
+  if (long) {
+    buckets.push(...timeBuckets(from, to, 120));
+  } else {
+    const step = length > 14 ? 7 : 1;
+    for (let start = 0; start < length; start += step) {
+      buckets.push({
+        from: dateAt(start),
+        to: dateAt(Math.min(start + step, length) - 1),
+      });
+    }
   }
-  return buckets.map(({ label }, i) => ({ label, amount: values[i] }));
+  const points = buckets.map((bucket) => ({ ...bucket, amount: 0n, count: 0 }));
+  let index = 0;
+  for (const { date, amount, count } of rows) {
+    while (index < points.length && date > points[index].to) index++;
+    if (index < points.length && date >= points[index].from) {
+      points[index].amount += amount;
+      points[index].count += count;
+    }
+  }
+  return { type: long ? "line" : "bar", points };
 }

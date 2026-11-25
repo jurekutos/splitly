@@ -49,6 +49,7 @@
           <div><h1><%= t(title) %></h1>
             <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
           </div>
+          <% if (screen === 'groupHome') { %><%- include('partials/dashboard-period') %><% } %>
           <% if (currentGroup && ['groupHome','expenses','settlementList','statistics'].includes(screen)) { %>
             <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
@@ -125,6 +126,7 @@
     </div>
   </footer>
   <% } %>
+  <% if (screen === 'groupHome') { %><script src="/assets/dashboard.js" defer></script><% } %>
   <% if (['groupHome', 'statistics'].includes(screen)) { %>
     <script src="/assets/chart.umd.min.js" defer></script>
     <script src="/assets/charts.js" defer></script>

@@ -190,6 +190,7 @@
         </details>
       </section>
     <% } else { %>
+      <%- include('period-balances', { rows: periodBalances }) %>
       <p><%= t('paymentFiltersScope') %></p>
       <section class="panel" id="payment-history">
       <h2><%= t('recordedPayments') %></h2>

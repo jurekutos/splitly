@@ -171,23 +171,6 @@ button {
 .filter-strip.filter-box {
   margin: 0 0 0.72rem;
 }
-.dashboard-period {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.55rem 1rem;
-}
-.dashboard-period form {
-  flex: 0 1 auto;
-}
-.dashboard-period form > label {
-  flex: 0 1 auto;
-}
-.dashboard-period .period-caption {
-  padding-bottom: 0.45rem;
-  font-variant-numeric: tabular-nums;
-}
 .kpi {
   gap: 0.52rem;
   padding: 0.95rem;

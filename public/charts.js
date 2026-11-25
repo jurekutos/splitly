@@ -80,7 +80,7 @@ function renderCharts() {
       grid: { color: color("--chart-grid") },
       border: { display: false },
     };
-    new window.Chart(canvas, {
+    const chart = new window.Chart(canvas, {
       type: config.type,
       data: { labels: config.labels, datasets },
       options: {
@@ -111,6 +111,16 @@ function renderCharts() {
             titleColor: "#fff",
             bodyColor: "#eef4ff",
             callbacks: {
+              title: (items) =>
+                config.points?.[items[0].dataIndex]?.detail ?? items[0].label,
+              afterLabel: ({ dataIndex }) =>
+                config.points
+                  ? config.countLabel +
+                    " · " +
+                    new Intl.NumberFormat(lang).format(
+                      config.points[dataIndex].count,
+                    )
+                  : undefined,
               label(context) {
                 const series = config.series[context.datasetIndex];
                 return (
@@ -124,7 +134,47 @@ function renderCharts() {
         },
       },
     });
+    if (config.points)
+      bindChartKeyboard(chart, canvas, root, config, format, lang);
   }
 }
+
+function bindChartKeyboard(chart, canvas, root, config, format, lang) {
+  const announcement = root.querySelector("[data-chart-announcement]");
+  const number = new Intl.NumberFormat(lang);
+  let index = 0;
+  function showPoint() {
+    const active = [{ datasetIndex: 0, index }];
+    const element = chart.getDatasetMeta(0).data[index];
+    chart.setActiveElements(active);
+    chart.tooltip.setActiveElements(active, element.getCenterPoint());
+    chart.update("none");
+    const { detail, count } = config.points[index];
+    announcement.textContent = [
+      detail,
+      format.format(config.series[0].values[index]),
+      config.countLabel + " " + number.format(count),
+    ].join(" · ");
+  }
+  canvas.onfocus = showPoint;
+  canvas.onkeydown = (event) => {
+    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const end = config.points.length - 1;
+    if (event.key === "Home") index = 0;
+    if (event.key === "End") index = end;
+    if (event.key === "ArrowLeft") index = Math.max(0, index - 1);
+    if (event.key === "ArrowRight") index = Math.min(end, index + 1);
+    showPoint();
+  };
+  canvas.onblur = () => {
+    chart.setActiveElements([]);
+    chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+    chart.update("none");
+    announcement.textContent = "";
+  };
+}
+
 renderCharts();
 document.addEventListener("splitly:theme", renderCharts);

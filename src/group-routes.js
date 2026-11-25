@@ -192,6 +192,7 @@ export function mountGroups(
     db,
     groups,
     statistics,
+    ledger,
     exportData,
     render,
     limit,
