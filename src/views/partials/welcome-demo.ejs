@@ -1,0 +1,42 @@
+<% const demoMoney = new Intl.NumberFormat(locale,{style:'currency',currency:'EUR'}); %>
+<section class="welcome-demo" aria-labelledby="demo-title" data-welcome-demo
+  data-ana-owes="<%= t('demoAnaOwesVid') %>" data-vid-owes="<%= t('demoVidOwesAna') %>"
+  data-balanced="<%= t('demoBalanced') %>" data-no-result="<%= t('demoNoResult') %>"
+  data-amount-error="<%= t('demoAmountError') %>" data-percent-error="<%= t('demoPercentError') %>">
+  <div class="demo-header">
+    <span class="welcome-icon"><%- include('icon',{name:'expenses'}) %></span>
+    <div><h2 id="demo-title"><%= t('example') %></h2><p><%= t('demoDescription') %></p></div>
+  </div>
+  <fieldset data-demo-fields disabled>
+    <legend class="sr-only"><%= t('example') %></legend>
+    <div class="demo-fields">
+      <label class="demo-amount-label" for="demo-amount"><%= t('amount') %>
+        <span class="demo-input-wrap"><input id="demo-amount" data-demo-amount value="64" inputmode="decimal" maxlength="12" autocomplete="off" aria-describedby="demo-amount-error"><span aria-hidden="true">€</span></span>
+        <small id="demo-amount-error" class="demo-error" hidden></small>
+      </label>
+      <label for="demo-payer"><%= t('payer') %>
+        <select id="demo-payer" data-demo-payer><option value="ana">Ana</option><option value="vid">Vid</option></select>
+      </label>
+    </div>
+    <fieldset class="demo-method">
+      <legend><%= t('splitMethod') %></legend>
+      <div class="demo-segment">
+        <label><input type="radio" name="welcome-split" value="equal" checked><span><%= t('equal') %></span></label>
+        <label><input type="radio" name="welcome-split" value="percent"><span><%= t('percent') %></span></label>
+      </div>
+    </fieldset>
+    <div class="demo-percentage" data-demo-percentage hidden>
+      <label for="demo-percent"><%= t('demoAnaPercent') %>
+        <span class="demo-input-wrap"><input id="demo-percent" data-demo-percent value="50" inputmode="decimal" maxlength="7" autocomplete="off" aria-describedby="demo-percent-help demo-percent-error"><span aria-hidden="true">%</span></span>
+      </label>
+      <small id="demo-percent-help"><%= t('demoPercentHelp') %></small>
+      <small id="demo-percent-error" class="demo-error" hidden></small>
+    </div>
+  </fieldset>
+  <div class="demo-people" aria-label="<%= t('participants') %>">
+    <% for (const [key,name] of [['ana','Ana'],['vid','Vid']]) { %>
+      <div class="demo-person"><span class="demo-avatar demo-avatar-<%= key %>" aria-hidden="true"><%= name[0] %></span><span><strong><%= name %></strong><small><%= t('share') %></small></span><strong data-demo-share="<%= key %>"><%= demoMoney.format(32) %></strong></div>
+    <% } %>
+  </div>
+  <p class="demo-balance" role="status" aria-atomic="true"><span data-demo-direction><%= t('demoVidOwesAna') %></span><strong data-demo-balance><%= demoMoney.format(32) %></strong></p>
+</section>

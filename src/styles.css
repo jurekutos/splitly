@@ -1,7 +1,8 @@
-@layer theme, base, components, utilities, foundations, premium, polish;
+@layer theme, base, components, utilities, foundations, premium, polish, welcome;
 @import "tailwindcss";
 @import "./premium.css" layer(premium);
 @import "./polish.css" layer(polish);
+@import "./welcome.css" layer(welcome);
 @source "./views";
 
 @layer foundations {

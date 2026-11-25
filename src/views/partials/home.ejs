@@ -1,33 +1,43 @@
-<section class="hero">
-  <div class="hero-copy">
-    <h1><%= t('heroTitle') %></h1>
-    <p><%= t('heroDescription') %></p>
-    <div class="row">
-      <a class="button primary" href="/register"><%= t('register') %></a>
-      <a class="button" href="#how"><%= t('how') %></a>
+<section class="welcome-hero">
+  <div class="frame welcome-hero-inner">
+    <div class="welcome-copy">
+      <h1><%= t('heroTitle') %></h1>
+      <p><%= t('welcomeIntro') %></p>
+      <div class="welcome-actions">
+        <a class="button primary" href="/register"><%= t('register') %></a>
+        <a class="button welcome-secondary" href="#how"><%= t('how') %><%- include('icon',{name:'chevron'}) %></a>
+      </div>
+    </div>
+    <div class="welcome-demo-wrap">
+      <div class="welcome-float welcome-float-receipt" aria-hidden="true"><%- include('icon',{name:'expenses'}) %></div>
+      <div class="welcome-float welcome-float-people" aria-hidden="true"><span>A</span><span>V</span></div>
+      <%- include('welcome-demo') %>
     </div>
   </div>
-  <% const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }); %>
-  <figure class="example home-preview">
-    <figcaption class="row spread"><span><%= t('example') %></span><span class="currency-tag">EUR</span></figcaption>
-    <div class="row"><span class="category-icon"><%- include('icon',{name:'groups'}) %></span><h2><%= t('exampleGroup') %></h2></div>
-    <p><%= t('exampleNote') %></p>
-    <dl>
-      <div><dt><%= t('exampleExpense') %></dt><dd><%= money.format(64) %></dd></div>
-      <div><dt><%= t('exampleShare') %></dt><dd><%= money.format(32) %></dd></div>
-      <div class="example-total"><dt><%= t('exampleBalance') %></dt><dd><%= money.format(32) %></dd></div>
-    </dl>
-  </figure>
 </section>
-<section class="how" id="how">
+<section class="frame welcome-section" id="how">
   <h2><%= t('how') %></h2>
-  <div class="grid gap-4 md:grid-cols-3">
-    <% for (const [item, icon] of [['benefitGroup','groups'], ['benefitSplit','expenses'], ['benefitBalance','settlements']]) { %>
-      <article class="panel public-feature">
-        <span class="category-icon"><%- include('icon',{name:icon}) %></span>
-        <h3><%= t(item) %></h3>
-        <p><%= t(item + 'Text') %></p>
-      </article>
+  <ol class="welcome-steps">
+    <% for (const [key, icon] of [['welcomeGroup','groups'],['welcomeExpense','expenses'],['welcomeSettle','settlements']]) { %>
+      <li>
+        <span class="welcome-icon"><%- include('icon',{name:icon}) %></span>
+        <div><h3><%= t(key) %></h3><p><%= t(key+'Text') %></p></div>
+      </li>
     <% } %>
+  </ol>
+</section>
+<section class="frame welcome-section welcome-feature-section">
+  <h2><%= t('welcomeFeatures') %></h2>
+  <ul class="welcome-features">
+    <% for (const [key, icon] of [['welcomeFlexible','filters'],['welcomeDebts','settlements'],['welcomeStatistics','statistics'],['welcomeGroups','groups']]) { %>
+      <li><span class="welcome-icon"><%- include('icon',{name:icon}) %></span><h3><%= t(key) %></h3></li>
+    <% } %>
+  </ul>
+</section>
+<section class="frame welcome-end">
+  <div class="welcome-cta">
+    <h2><%= t('welcomeCta') %></h2>
+    <a class="button primary" href="/register"><%= t('register') %></a>
   </div>
 </section>
+<script src="/assets/welcome-demo.js" defer></script>

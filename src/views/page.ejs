@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/theme.js"></script>
 </head>
-<body class="<%= privatePage ? 'app-body' : 'public-body' %>">
+<body class="<%= privatePage ? 'app-body' : screen === 'home' ? 'public-body welcome-page' : 'public-body' %>">
   <a class="skip" href="#main"><%= t('skip') %></a>
   <% if (!privatePage) { %>
   <header class="site-header">
@@ -88,7 +88,7 @@
     <script src="/assets/polish.js" defer></script>
     <script src="/assets/expenses.js" defer></script>
   <% } else { %>
-    <main class="frame content" id="main" tabindex="-1">
+    <main class="<%= screen === 'home' ? 'welcome-content' : 'frame content' %>" id="main" tabindex="-1">
       <%- include('partials/feedback') %>
       <% if (screen === 'home') { %>
         <%- include('partials/home') %>
