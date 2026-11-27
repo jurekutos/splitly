@@ -86,7 +86,8 @@ export function mountStatistics(
     try {
       if (!["csv", "csv-excel", "xlsx"].includes(format))
         throw new InputError();
-      const range = customRange(req.query);
+      const all = req.query.period === "all";
+      const range = all ? { from: null, to: null } : customRange(req.query);
       const records = exportData(req.user.id, req.group.id, range);
       const isWorkbook = format === "xlsx";
       const content = isWorkbook
@@ -98,9 +99,7 @@ export function mountStatistics(
         "splitly-group-" +
         req.group.id +
         "-" +
-        range.from +
-        "_" +
-        range.to +
+        (all ? "all" : range.from + "_" + range.to) +
         "." +
         (isWorkbook ? "xlsx" : "csv");
       return res

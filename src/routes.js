@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { InputError } from "./audit.js";
+import { InputError, positiveId } from "./audit.js";
+import { reportPeriod, customRange } from "./report-periods.js";
 import multer from "multer";
 import sharp from "sharp";
 import {
@@ -159,10 +160,12 @@ export function profileRoutes({
     return res.status(422).render("page", {
       screen: "settings",
       title: "settings",
-      error,
+      settingsError: error,
+      settingsAction: res.locals.path.endsWith("/avatar/remove")
+        ? "avatar"
+        : action,
       settingsSection: section,
       sections,
-      settingsLanding: false,
     });
   };
   router.get("/", (req, res) => {
@@ -174,12 +177,45 @@ export function profileRoutes({
       title: "settings",
       settingsSection: selected || "profile",
       sections,
-      settingsLanding: !selected,
+      exportPeriods:
+        selected === "exportData"
+          ? Object.fromEntries(
+              ["thisMonth", "previousMonth", "last12Months"].map((preset) => [
+                preset,
+                reportPeriod({ preset }),
+              ]),
+            )
+          : null,
       preferenceReturn:
         selected === "appearance"
           ? "/app/settings?section=appearance"
           : "/app/settings",
     });
+  });
+  router.get("/export", (req, res) => {
+    const { period, format, from, to } = req.query;
+    const group = groups.requireGroup(req.user.id, positiveId(req.query.group));
+    if (
+      !["csv", "csv-excel", "xlsx"].includes(format) ||
+      !["all", "thisMonth", "previousMonth", "last12Months", "custom"].includes(
+        period,
+      )
+    )
+      throw new InputError("filterError");
+    const params = new URLSearchParams({ format });
+    if (period === "all") params.set("period", "all");
+    else {
+      const range =
+        period === "custom"
+          ? customRange({ from, to })
+          : reportPeriod({ preset: period });
+      params.set("from", range.from);
+      params.set("to", range.to);
+    }
+    return res.redirect(
+      303,
+      "/app/groups/" + group.id + "/statistics/export?" + params,
+    );
   });
   router.post("/name", (req, res) => {
     const name = normalizedName(req.body.name);

@@ -279,6 +279,11 @@ test("profile photo validation, password change, email reverification and deleti
     .attach("photo", avatar, "avatar.png")
     .expect(303);
   await agent
+    .post("/app/settings/avatar")
+    .field("_csrf", auth)
+    .attach("photo", Buffer.alloc(2 * 1024 * 1024 + 1), "too-large.png")
+    .expect(422);
+  await agent
     .get("/app/settings/avatar")
     .expect(200)
     .expect("Content-Type", /image\/webp/);
@@ -288,6 +293,30 @@ test("profile photo validation, password change, email reverification and deleti
     .expect("Location", "/login");
   await post(agent, "/app/settings/avatar/remove", "/app/settings");
   await agent.get("/app/settings/avatar").expect(404);
+  await post(agent, "/app/settings/name", "/app/settings", {
+    name: "  Updated name  ",
+  });
+  assert.equal(db.prepare("SELECT name FROM users").get().name, "Updated name");
+  await post(
+    agent,
+    "/app/settings/password",
+    "/app/settings",
+    {
+      currentPassword: originalPassword,
+      password: "short",
+    },
+    422,
+  );
+  await post(
+    agent,
+    "/app/settings/email",
+    "/app/settings",
+    {
+      currentPassword: "incorrect",
+      email: "new@example.test",
+    },
+    422,
+  );
   await post(agent, "/app/settings/password", "/app/settings", {
     currentPassword: originalPassword,
     password: newPassword,

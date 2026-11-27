@@ -1,84 +1,150 @@
-<div class="settings-shell <%= settingsLanding ? 'settings-landing' : '' %>">
-  <nav class="panel settings-nav" aria-label="<%= t('settings') %>">
+<%
+  const errorFor = (action) => locals.settingsAction === action && locals.settingsError;
+  const passwordError = Boolean(errorFor('password'));
+%>
+<div class="settings-shell settings-refined" data-settings-shell>
+  <nav class="panel settings-nav" aria-label="<%= t('settings') %>" data-settings-nav>
     <% for (const item of sections) { %>
       <a class="side-link" href="/app/settings?section=<%= item %>" <%= settingsSection===item?'aria-current=page':'' %>><%= t(item) %></a>
     <% } %>
   </nav>
-  <a class="settings-back" href="/app/settings"><%= t('settings') %></a>
   <div class="settings-content stack">
-    <% if (settingsSection==='profile') { %>
-        <section class="panel">
-    <h2><%= t('profile') %></h2>
-    <form class="stack" method="post" action="/app/settings/name">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('name') %><input name="name" value="<%= user.name %>" autocomplete="name" maxlength="80" required></label>
-      <button><%= t('save') %></button>
-    </form>
-  </section>
-        <section class="panel">
-    <h2><%= t('email') %></h2>
-    <p><%= t('emailHelp') %></p>
-    <form class="stack" method="post" action="/app/settings/email">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('email') %><input name="email" type="email" value="<%= user.email %>" autocomplete="email" maxlength="254" required></label>
-      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-      <button><%= t('save') %></button>
-    </form>
-  </section>
-        <section class="panel">
-    <h2><%= t('photo') %></h2>
-    <form class="stack" method="post" enctype="multipart/form-data" action="/app/settings/avatar">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('photo') %><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help" required></label>
-      <p class="hint" id="photo-help"><%= t('photoHelp') %></p>
-      <button><%= t('save') %></button>
-    </form>
-    <% if (user.has_avatar) { %>
-      <form class="stack" method="post" action="/app/settings/avatar/remove">
-        <input type="hidden" name="_csrf" value="<%= csrf %>"><button><%= t('photoRemove') %></button>
-      </form>
-    <% } %>
-  </section>
-    <% } else if (settingsSection==='security') { %>
-        <section class="panel">
-    <h2><%= t('password') %></h2>
-    <form class="stack" method="post" action="/app/settings/password">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-      <label><%= t('newPassword') %><input name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required></label>
-      <p class="hint" id="password-help"><%= t('passwordRule') %></p>
-      <button><%= t('save') %></button>
-    </form>
-  </section>
-    <% } else if (settingsSection==='appearance') { %>
-      <section class="panel">
+    <section class="panel stack" data-settings-leave hidden aria-labelledby="settings-unsaved">
+      <p id="settings-unsaved" role="alert"><%= t('unsaved') %></p>
+      <div class="row"><button type="button" data-settings-stay><%= t('cancel') %></button><a class="button" data-settings-continue><%= t('settingsDiscard') %></a></div>
+    </section>
+    <% if (settingsSection === 'profile') { %>
+      <section class="panel settings-card">
+        <div class="settings-identity">
+          <span class="settings-avatar">
+            <% if (!user.has_avatar) { %><span class="avatar"><%= initials %></span><% } %>
+            <img <% if (user.has_avatar) { %>src="/app/settings/avatar"<% } else { %>hidden<% } %> alt="" data-photo-preview>
+          </span>
+          <div><h2><%= user.name %></h2><p class="hint"><%= user.email %></p></div>
+        </div>
+        <section class="settings-area">
+          <h3><%= t('photo') %></h3>
+          <form class="stack settings-form" data-settings-post data-avatar-form method="post" enctype="multipart/form-data" action="/app/settings/avatar">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <% if (errorFor('avatar')) { %><p class="alert" id="settings-photo-error" role="alert"><%= t(errorFor('avatar')) %></p><% } %>
+            <label><%= t('settingsChangePhoto') %><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help <%= errorFor('avatar') ? 'settings-photo-error' : '' %>" required></label>
+            <p class="hint" id="photo-help"><%= t('photoHelp') %></p>
+            <div class="row"><button class="primary"><%= t('settingsSavePhoto') %></button>
+              <% if (user.has_avatar) { %><button type="submit" form="remove-profile-photo"><%= t('photoRemove') %></button><% } %>
+            </div>
+          </form>
+          <% if (user.has_avatar) { %>
+            <form id="remove-profile-photo" data-settings-post method="post" action="/app/settings/avatar/remove">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+            </form>
+          <% } %>
+        </section>
+        <section class="settings-area">
+          <h3><%= t('name') %></h3>
+          <form class="stack settings-form" data-settings-post method="post" action="/app/settings/name">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <% if (errorFor('name')) { %><p class="alert" id="settings-name-error" role="alert"><%= t(errorFor('name')) %></p><% } %>
+            <label><%= t('name') %><input name="name" value="<%= user.name %>" autocomplete="name" maxlength="80" <%= errorFor('name') ? 'aria-describedby=settings-name-error' : '' %> required></label>
+            <div><button class="primary"><%= t('settingsSaveName') %></button></div>
+          </form>
+        </section>
+        <section class="settings-area">
+          <h3><%= t('email') %></h3>
+          <p class="hint" id="settings-email-help"><%= t('emailHelp') %></p>
+          <form class="stack settings-form" data-settings-post method="post" action="/app/settings/email">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <% if (errorFor('email')) { %><p class="alert" id="settings-email-error" role="alert"><%= t(errorFor('email')) %></p><% } %>
+            <label><%= t('settingsNewEmail') %><input name="email" type="email" autocomplete="email" maxlength="254" aria-describedby="settings-email-help <%= errorFor('email') ? 'settings-email-error' : '' %>" required></label>
+            <%- include('settings-password', {fieldId:'email-password', fieldName:'currentPassword', labelKey:'currentPassword', autocomplete:'current-password', helpId:errorFor('email')?'settings-email-error':''}) %>
+            <div><button class="primary"><%= t('settingsSaveEmail') %></button></div>
+          </form>
+        </section>
+      </section>
+    <% } else if (settingsSection === 'security') { %>
+      <section class="panel settings-card stack">
+        <h2><%= t('settingsChangePassword') %></h2>
+        <form class="stack settings-form" data-settings-post method="post" action="/app/settings/password">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <% if (passwordError) { %><p class="alert" id="settings-password-error" role="alert"><%= t(errorFor('password')) %></p><% } %>
+          <%- include('settings-password',{fieldId:'current-password',fieldName:'currentPassword',labelKey:'currentPassword',autocomplete:'current-password',helpId:passwordError?'settings-password-error':''}) %>
+          <%- include('settings-password',{fieldId:'new-password',fieldName:'password',labelKey:'newPassword',autocomplete:'new-password',minimum:8,helpId:'password-help'+(passwordError?' settings-password-error':'')}) %>
+          <p class="hint" id="password-help"><%= t('passwordRule') %></p>
+          <div><button class="primary"><%= t('settingsChangePassword') %></button></div>
+        </form>
+      </section>
+    <% } else if (settingsSection === 'appearance') { %>
+      <section class="panel settings-card">
         <h2><%= t('appearance') %></h2>
-        <div class="stack"><%- include('preferences',{control:'language'}) %></div>
-        <form method="post" action="/preferences" class="stack">
+        <form method="post" action="/preferences" class="settings-area settings-form" data-settings-language>
           <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="/app/settings?section=appearance">
-          <h3><%= t('theme') %></h3>
-          <div class="row segmented">
+          <label for="settings-language"><strong><%= t('language') %></strong></label>
+          <div class="row">
+            <select id="settings-language" name="locale">
+              <% for (const [code,label] of [['sl','Sloven&#353;&#269;ina'],['en','English'],['de','Deutsch']]) { %>
+                <option lang="<%= code %>" value="<%= code %>" <%= code === locale ? 'selected' : '' %>><%- label %></option>
+              <% } %>
+            </select>
+            <button><%= t('save') %></button>
+          </div>
+        </form>
+        <form method="post" action="/preferences" class="settings-area">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="/app/settings?section=appearance">
+          <h3 id="settings-theme"><%= t('theme') %></h3>
+          <div class="row segmented" role="group" aria-labelledby="settings-theme">
             <% for (const choice of ['light','dark']) { %><button data-theme-choice name="theme" value="<%= choice %>" aria-pressed="<%= theme===choice %>"><%= t(choice) %></button><% } %>
             <button data-system-theme type="button" aria-pressed="false" hidden><%= t('systemTheme') %></button>
           </div>
         </form>
       </section>
-    <% } else if (settingsSection==='exportData') { %>
-      <section class="panel"><h2><%= t('exportData') %></h2>
-        <% if (currentGroup) { %><p><%= currentGroup.name %></p><a class="button primary stack" href="<%= groupPath(currentGroup.id) %>/statistics/export"><%= t('exportData') %></a>
+    <% } else if (settingsSection === 'exportData') { %>
+      <section class="panel settings-card stack">
+        <h2><%= t('exportData') %></h2>
+        <% if (groupList.length) { %>
+          <% const dates = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale,{dateStyle:'medium',timeZone:'UTC'});
+             const label = (range) => dates.formatRange(new Date(range.from+'T00:00:00Z'),new Date(range.to+'T00:00:00Z')); %>
+          <form class="stack settings-form" method="get" action="/app/settings/export" data-settings-export data-date-range>
+            <label><%= t('groups') %><select name="group" required>
+              <% for (const group of groupList) { %><option value="<%= group.id %>" <%= group.id === currentGroup?.id ? 'selected' : '' %>><%= group.name %> &middot; <%= group.currency %></option><% } %>
+            </select></label>
+            <label><%= t('reportPeriod') %><select name="period">
+              <option value="all" data-range="<%= t('settingsExportAll') %>"><%= t('settingsExportAll') %></option>
+              <% for (const [preset, range] of Object.entries(exportPeriods)) { %>
+                <option value="<%= preset %>" data-range="<%= label(range) %>" <%= preset === 'thisMonth' ? 'selected' : '' %>><%= t(preset) %></option>
+              <% } %>
+              <option value="custom"><%= t('customPeriod') %></option>
+            </select></label>
+            <div class="form-columns" data-export-dates>
+              <%- include('date-picker',{fieldId:'settings-export-from',fieldName:'from',labelKey:'dateFrom',value:''}) %>
+              <%- include('date-picker',{fieldId:'settings-export-to',fieldName:'to',labelKey:'dateTo',value:''}) %>
+            </div>
+            <p class="hint" data-export-range aria-live="polite"><%= label(exportPeriods.thisMonth) %></p>
+            <label><%= t('settingsExportFormat') %><select name="format">
+              <option value="xlsx" data-info="<%= t('settingsXlsxHelp') %>">XLSX</option>
+              <option value="csv-excel" data-info="<%= t('settingsExcelCsvHelp') %>"><%= t('downloadExcelCsv') %></option>
+              <option value="csv" data-info="<%= t('settingsCsvHelp') %>">CSV</option>
+            </select></label>
+            <p class="hint" data-export-format><%= t('settingsXlsxHelp') %></p>
+            <div class="settings-export-scope">
+              <p><%= t('exportContents') %></p>
+              <p class="hint"><%= t('settingsExportScope') %></p>
+            </div>
+            <div class="row"><button class="primary"><%= t('settingsDownload') %></button><span class="hint" role="status" data-export-status data-requested="<%= t('settingsDownloadRequested') %>"></span></div>
+          </form>
         <% } else { %><p><%= t('noGroup') %></p><a href="/app/groups"><%= t('groups') %></a><% } %>
       </section>
     <% } else { %>
-        <section class="panel danger-zone">
-    <h2><%= t('delete') %></h2>
-    <p><%= t('deleteWarning') %></p>
-    <form class="stack" method="post" action="/app/settings/delete">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label><%= t('confirmEmail') %><input name="confirmation" type="email" autocomplete="off" required></label>
-      <label><%= t('currentPassword') %><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-      <button class="danger"><%= t('delete') %></button>
-    </form>
-  </section>
+      <section class="panel settings-card settings-danger stack">
+        <h2><%= t('dangerZone') %></h2>
+        <h3><%= t('delete') %></h3>
+        <p id="settings-delete-help"><%= t('deleteWarning') %></p>
+        <form class="stack settings-form" data-settings-post method="post" action="/app/settings/delete">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <% if (errorFor('delete')) { %><p class="alert" id="settings-delete-error" role="alert"><%= t(errorFor('delete')) %></p><% } %>
+          <label><%= t('confirmEmail') %><input name="confirmation" type="email" autocomplete="off" aria-describedby="settings-delete-help <%= errorFor('delete') ? 'settings-delete-error' : '' %>" required></label>
+          <%- include('settings-password',{fieldId:'delete-password',fieldName:'currentPassword',labelKey:'currentPassword',autocomplete:'current-password',helpId:errorFor('delete')?'settings-delete-error':'settings-delete-help'}) %>
+          <div><button class="danger"><%= t('delete') %></button></div>
+        </form>
+      </section>
     <% } %>
   </div>
 </div>

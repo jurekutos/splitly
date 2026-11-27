@@ -398,5 +398,22 @@
   "groupInviteCopied": "Link kopiert.",
   "groupInviteCopyError": "Markiere den Link und kopiere ihn manuell.",
   "groupMemberCount_one": "{count} Mitglied",
-  "groupMemberCount_other": "{count} Mitglieder"
+  "groupMemberCount_other": "{count} Mitglieder",
+  "settingsDiscard": "Änderungen verwerfen",
+  "settingsChangePhoto": "Neues Foto auswählen",
+  "settingsSavePhoto": "Foto speichern",
+  "settingsSaveName": "Namen speichern",
+  "settingsNewEmail": "Neue E-Mail-Adresse",
+  "settingsSaveEmail": "E-Mail-Änderung anfordern",
+  "settingsChangePassword": "Passwort ändern",
+  "settingsShowPassword": "Anzeigen",
+  "settingsHidePassword": "Ausblenden",
+  "settingsExportAll": "Alle Daten",
+  "settingsExportFormat": "Dateiformat",
+  "settingsXlsxHelp": "Excel-Arbeitsmappe mit getrennten Blättern für Ausgaben, Anteile und Zahlungen.",
+  "settingsExcelCsvHelp": "UTF-8-CSV mit Semikolon für europäische Excel-Einstellungen.",
+  "settingsCsvHelp": "UTF-8-CSV mit Komma.",
+  "settingsExportScope": "Der Export umfasst die ausgewählte Gruppe und die gewählten Daten. Kategorie- und Personenfilter der Statistik wirken sich darauf nicht aus. Anhänge und der Änderungsverlauf sind nicht enthalten.",
+  "settingsDownload": "Export herunterladen",
+  "settingsDownloadRequested": "Download angefordert."
 }

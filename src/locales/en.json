@@ -398,5 +398,22 @@
   "groupInviteCopied": "Link copied.",
   "groupInviteCopyError": "Select the link and copy it manually.",
   "groupMemberCount_one": "{count} member",
-  "groupMemberCount_other": "{count} members"
+  "groupMemberCount_other": "{count} members",
+  "settingsDiscard": "Discard changes",
+  "settingsChangePhoto": "Choose a new photo",
+  "settingsSavePhoto": "Save photo",
+  "settingsSaveName": "Save name",
+  "settingsNewEmail": "New email address",
+  "settingsSaveEmail": "Request email change",
+  "settingsChangePassword": "Change password",
+  "settingsShowPassword": "Show",
+  "settingsHidePassword": "Hide",
+  "settingsExportAll": "All data",
+  "settingsExportFormat": "File format",
+  "settingsXlsxHelp": "Excel workbook with separate sheets for expenses, allocations and payments.",
+  "settingsExcelCsvHelp": "Semicolon-separated UTF-8 CSV for European Excel settings.",
+  "settingsCsvHelp": "Comma-separated UTF-8 CSV.",
+  "settingsExportScope": "The export includes the selected group and dates. Statistics filters for categories and people do not apply. Attachments and audit history are excluded.",
+  "settingsDownload": "Download export",
+  "settingsDownloadRequested": "Download requested."
 }

@@ -400,5 +400,22 @@
   "groupMemberCount_one": "{count} član",
   "groupMemberCount_other": "{count} članov",
   "groupMemberCount_two": "{count} člana",
-  "groupMemberCount_few": "{count} člani"
+  "groupMemberCount_few": "{count} člani",
+  "settingsDiscard": "Zavrzi spremembe",
+  "settingsChangePhoto": "Izberi novo fotografijo",
+  "settingsSavePhoto": "Shrani fotografijo",
+  "settingsSaveName": "Shrani ime",
+  "settingsNewEmail": "Nov e-poštni naslov",
+  "settingsSaveEmail": "Zahtevaj spremembo e-pošte",
+  "settingsChangePassword": "Spremeni geslo",
+  "settingsShowPassword": "Prikaži",
+  "settingsHidePassword": "Skrij",
+  "settingsExportAll": "Vsi podatki",
+  "settingsExportFormat": "Oblika datoteke",
+  "settingsXlsxHelp": "Excelov delovni zvezek z ločenimi listi za stroške, deleže in poravnave.",
+  "settingsExcelCsvHelp": "Datoteka CSV v zapisu UTF-8 s podpičji za evropske nastavitve Excela.",
+  "settingsCsvHelp": "Datoteka CSV v zapisu UTF-8 z vejicami.",
+  "settingsExportScope": "Izvoz zajema izbrano skupino in datume. Filtri kategorij in oseb iz Statistike se ne upoštevajo. Priloge in zgodovina sprememb niso vključene.",
+  "settingsDownload": "Prenesi izvoz",
+  "settingsDownloadRequested": "Zahteva za prenos je bila poslana."
 }

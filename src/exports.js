@@ -27,7 +27,7 @@ const files = [
       e.amount_minor, e.currency
       FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
       JOIN users u ON u.id = m.user_id
-      WHERE e.group_id = ? AND e.date BETWEEN ? AND ? AND e.deleted_at IS NULL ORDER BY e.date, e.id`,
+      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL ORDER BY e.date, e.id`,
     row: (r) => [
       r.id,
       r.date,
@@ -56,7 +56,7 @@ const files = [
       FROM expenses e JOIN expense_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id
       JOIN group_memberships m ON m.group_id = a.group_id AND m.id = a.membership_id
       JOIN users u ON u.id = m.user_id
-      WHERE e.group_id = ? AND e.date BETWEEN ? AND ? AND e.deleted_at IS NULL ORDER BY e.date, e.id, a.membership_id`,
+      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL ORDER BY e.date, e.id, a.membership_id`,
     row: (r) => [
       r.id,
       r.date,
@@ -90,7 +90,7 @@ const files = [
       JOIN users a ON a.id = sender.user_id
       JOIN group_memberships recipient ON recipient.group_id = s.group_id AND recipient.id = s.recipient_membership_id
       JOIN users b ON b.id = recipient.user_id JOIN users recorder ON recorder.id = s.created_by
-      WHERE s.group_id = ? AND s.date BETWEEN ? AND ? ORDER BY s.date, s.id`,
+      WHERE s.group_id = ? AND s.date BETWEEN coalesce(?, s.date) AND coalesce(?, s.date) ORDER BY s.date, s.id`,
     row: (r) => [
       r.id,
       r.date,

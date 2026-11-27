@@ -110,6 +110,7 @@
     <script src="/assets/shell.js" defer></script>
     <script src="/assets/polish.js" defer></script>
     <script src="/assets/date-picker.js" defer></script>
+    <% if (screen === 'settings') { %><script src="/assets/settings.js" defer></script><% } %>
     <script src="/assets/expenses.js" defer></script>
   <% } else { %>
     <main class="<%= screen === 'home' ? 'welcome-content' : 'frame content' %>" id="main" tabindex="-1">

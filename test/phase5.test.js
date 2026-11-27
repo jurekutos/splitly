@@ -204,7 +204,7 @@ test("expense sorting, independent statistics filters and all export formats use
   await ana
     .get("/app/settings?section=exportData")
     .expect(200)
-    .expect(/statistics\/export/);
+    .expect(/action="\/app\/settings\/export"/);
   const download =
     root + "/statistics/export?from=2025-10-01&to=2025-10-31&format=";
   await other.get(download + "xlsx").expect(404);
@@ -214,6 +214,22 @@ test("expense sorting, independent statistics filters and all export formats use
   assert.match(excel.text, /^\uFEFF"record_type";"expense_id"/);
   assert.match(excel.text, /"'=1\+1"/);
   assert.match(excel.text, /;100,00;/);
+  const settingsExport = "/app/settings/export?group=1&format=csv-excel";
+  const sameRange = await ana
+    .get(settingsExport + "&period=custom&from=2025-10-01&to=2025-10-31")
+    .redirects(1)
+    .expect(200);
+  assert.equal(sameRange.text, excel.text);
+  await other.get(settingsExport + "&period=all").expect(404);
+  await ana
+    .get(settingsExport + "&period=custom&from=2025-11-01&to=2025-10-31")
+    .expect(422);
+  const all = await ana
+    .get(settingsExport + "&period=all")
+    .redirects(1)
+    .expect(200)
+    .expect("Content-Disposition", /splitly-group-1-all\.csv/);
+  assert.equal(all.text, excel.text);
   const workbook = await ana
     .get(download + "xlsx")
     .buffer(true)
@@ -229,7 +245,7 @@ test("expense sorting, independent statistics filters and all export formats use
 });
 
 test("statistics comparisons, member drill-down and independent balances share authoritative records", async (t) => {
-  const { ana, vid, other } = await fixture(t);
+  const { db, ana, vid, other } = await fixture(t);
   const expense = root + "/expenses";
   const newExpense = expense + "/new";
   for (const fields of [
@@ -352,4 +368,30 @@ test("statistics comparisons, member drill-down and independent balances share a
   assert.match(trends.text, /210,00/);
   assert.match(trends.text, /100,00/);
   assert.match(trends.text, /90,00/);
+  const sharesBefore = db
+    .prepare(
+      "SELECT expense_id, membership_id, amount_minor FROM expense_allocations ORDER BY expense_id, membership_id",
+    )
+    .all();
+  await post(
+    vid,
+    "/app/settings/delete",
+    "/app/settings?section=accountManagement",
+    {
+      confirmation: "vid@example.test",
+      currentPassword: password,
+    },
+  );
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT expense_id, membership_id, amount_minor FROM expense_allocations ORDER BY expense_id, membership_id",
+      )
+      .all(),
+    sharesBefore,
+  );
+  const afterDeletion = await ana
+    .get(root + "/statistics?" + range + "&tab=settlements")
+    .expect(200);
+  assert.match(afterDeletion.text, /90,00/);
 });
