@@ -192,6 +192,30 @@ if (panel?.showModal) {
       form.removeAttribute("aria-busy");
     }
   });
+  function isBackdropClick(event) {
+    if (event.target !== panel || event.button !== 0) return false;
+    const { left, right, top, bottom } = panel.getBoundingClientRect();
+    return (
+      event.clientX < left ||
+      event.clientX >= right ||
+      event.clientY < top ||
+      event.clientY >= bottom
+    );
+  }
+  let pressedBackdrop = false;
+  panel.addEventListener("pointerdown", (event) => {
+    pressedBackdrop = isBackdropClick(event);
+  });
+  panel.addEventListener("click", (event) => {
+    if (
+      pressedBackdrop &&
+      isBackdropClick(event) &&
+      panel.dataset.variant === "modal" &&
+      body.querySelector("[data-expense-form]")
+    )
+      close();
+    pressedBackdrop = false;
+  });
   closeButton.addEventListener("click", close);
   panel.addEventListener("cancel", (event) => {
     event.preventDefault();
