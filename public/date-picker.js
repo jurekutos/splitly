@@ -128,51 +128,53 @@ function initializeDatePickers(root) {
       error.textContent = invalid ? message : "";
     }
 
-    function sync() {
-      const parsed = parseDate(manual.value, separator);
-      stored.value = allowed(parsed) ? parsed : "";
-      validate();
-      refreshDateRange(stored.form);
-    }
-
+    // The named field is the source of truth for the calendar and form submission.
     const initialValue = stored.value;
     let committed = initialValue;
+
+    function updateValue(value, format = false) {
+      const previous = stored.value;
+      stored.value = allowed(value) ? value : "";
+      if (format) manual.value = stored.value ? display(stored.value) : "";
+      validate();
+      refreshDateRange(stored.form);
+      return previous !== stored.value;
+    }
+
     function commit() {
+      if (!stored.value && manual.value.trim()) return;
       if (stored.value === committed) return;
       committed = stored.value;
       stored.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
-    manual.value = stored.value ? display(stored.value) : "";
     manual.required = stored.required;
     stored.type = "hidden";
     label.htmlFor = manual.id;
     manual.disabled = stored.disabled;
     manual.hidden = trigger.hidden = false;
-    picker.querySelector(".hint").hidden = false;
+    manual.placeholder = picker.dataset.placeholder;
     datePickers.set(stored, { manual, trigger, validate });
-    sync();
+    updateValue(initialValue, true);
 
-    manual.addEventListener("input", sync);
+    manual.addEventListener("input", () =>
+      updateValue(parseDate(manual.value, separator)),
+    );
     manual.addEventListener("change", () => {
-      sync();
-      commit();
-    });
-    manual.addEventListener("blur", () => {
+      const value = parseDate(manual.value, separator);
       showError = Boolean(manual.value.trim());
-      sync();
-      if (stored.value) manual.value = display(stored.value);
+      updateValue(value, allowed(value) || !manual.value.trim());
+      commit();
     });
     manual.addEventListener("invalid", () => {
       showError = true;
-      sync();
+      updateValue(parseDate(manual.value, separator));
     });
     stored.form.addEventListener("reset", () =>
       queueMicrotask(() => {
-        manual.value = initialValue ? display(initialValue) : "";
         committed = initialValue;
         showError = false;
-        sync();
+        updateValue(initialValue, true);
       }),
     );
 
@@ -291,12 +293,10 @@ function initializeDatePickers(root) {
 
     function choose(value) {
       if (!allowed(value)) return;
-      const changed = value !== stored.value;
-      manual.value = display(value);
       showError = false;
-      sync();
+      const changed = updateValue(value, true);
       close(true);
-      if (changed) manual.dispatchEvent(new Event("input", { bubbles: true }));
+      if (changed) stored.dispatchEvent(new Event("input", { bubbles: true }));
       commit();
     }
 
@@ -329,15 +329,14 @@ function initializeDatePickers(root) {
       event.stopPropagation();
       close(true);
     });
-    picker.addEventListener("focusout", () =>
-      queueMicrotask(() => {
-        if (
-          dialog.matches(":popover-open") &&
-          !picker.contains(document.activeElement)
-        )
-          close();
-      }),
-    );
+    picker.addEventListener("focusout", ({ relatedTarget }) => {
+      if (
+        relatedTarget &&
+        !picker.contains(relatedTarget) &&
+        dialog.matches(":popover-open")
+      )
+        close();
+    });
     dialog.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (button?.dataset.day) choose(button.dataset.day);

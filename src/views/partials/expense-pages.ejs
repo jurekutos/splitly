@@ -44,10 +44,10 @@
         </select></label>
       </div>
     </div>
-    <button class="primary" data-filter-submit><%= t('filter') %></button>
+    <noscript><button class="primary"><%= t('filter') %></button></noscript>
     <% if (active.length || filters.period !== 'all') { %><div class="chips">
       <% for (const [key, value] of active) { %>
-        <a class="chip" href="<%= pageUrl(['from','to','month'].includes(key) ? {from:null,to:null,month:null,period:null} : {[key]:null}) %>" title="<%= t('removeFilter') %>"><%= display(key,value) %> ×</a>
+        <a class="chip" href="<%= pageUrl({[key]:null}) %>" title="<%= t('removeFilter') %>"><%= display(key,value) %> ×</a>
       <% } %>
       <a class="chip" href="<%= root %>"><%= t('clearFilters') %></a>
     </div><% } %>

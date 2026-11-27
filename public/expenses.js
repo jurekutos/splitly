@@ -163,7 +163,7 @@ if (filter) {
   const dates = filter.querySelector("[data-expense-dates]");
   const legacy = filter.querySelector("[data-legacy-month]");
   let timer;
-  filter.querySelector("[data-filter-submit]").hidden = true;
+  let submitting = false;
 
   function updateDates() {
     dates.hidden = period.value !== "custom";
@@ -172,8 +172,7 @@ if (filter) {
   }
   function apply() {
     clearTimeout(timer);
-    if (!dates.hidden && (!from.value || !to.value) && !legacy?.value) return;
-    if (filter.reportValidity()) filter.requestSubmit();
+    if (!submitting) filter.requestSubmit();
   }
 
   filter.addEventListener("input", (event) => {
@@ -200,8 +199,17 @@ if (filter) {
   });
   filter.addEventListener("submit", (event) => {
     clearTimeout(timer);
-    if (!dates.hidden && (!from.value || !to.value) && !legacy?.value)
-      event.preventDefault();
+    if (submitting) event.preventDefault();
+    else submitting = true;
+  });
+  filter.addEventListener("formdata", ({ formData }) => {
+    for (const key of ["from", "to", "month"]) {
+      if (!formData.get(key)) formData.delete(key);
+    }
+  });
+  window.addEventListener("pageshow", () => {
+    submitting = false;
+    updateDates();
   });
   updateDates();
 }
