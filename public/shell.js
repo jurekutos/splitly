@@ -34,13 +34,33 @@ document.addEventListener("keydown", (event) => {
   details.querySelector("summary").focus();
 });
 
+window.splitlyDismissOnBackdrop = function (dialog, close) {
+  function isBackdropClick(event) {
+    if (event.target !== dialog || event.button !== 0) return false;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    return (
+      event.clientX < left ||
+      event.clientX >= right ||
+      event.clientY < top ||
+      event.clientY >= bottom
+    );
+  }
+  let pressedBackdrop = false;
+  dialog.addEventListener("pointerdown", (event) => {
+    pressedBackdrop = isBackdropClick(event);
+  });
+  dialog.addEventListener("click", (event) => {
+    if (pressedBackdrop && isBackdropClick(event)) close();
+    pressedBackdrop = false;
+  });
+};
+
 const panel = document.querySelector("[data-remote-panel]");
 if (panel?.showModal) {
   const body = panel.querySelector("[data-panel-body]");
   const heading = panel.querySelector("h2");
   const closeButton = panel.querySelector("[data-panel-close]");
   let opener;
-  let dirty = false;
   let request;
   let saving = false;
   let changed = false;
@@ -53,17 +73,8 @@ if (panel?.showModal) {
       )
     );
   };
-  function discard() {
-    return !dirty || window.confirm(panel.dataset.unsavedLabel);
-  }
   function close() {
-    if (
-      !saving &&
-      (panel.hasAttribute("data-expense-panel") ||
-        body.querySelector("[data-settlement-form]") ||
-        discard())
-    )
-      panel.close();
+    if (!saving) panel.close();
   }
   panel.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !event.target.closest(".expense-more[open]"))
@@ -138,9 +149,7 @@ if (panel?.showModal) {
     )
       return;
     event.preventDefault();
-    if (saving || (!link.hasAttribute("data-panel-discard") && !discard()))
-      return;
-    dirty = false;
+    if (saving) return;
     if (!panel.open) {
       opener = link;
       changed = false;
@@ -149,9 +158,6 @@ if (panel?.showModal) {
       closeButton.focus();
     }
     void load(link.href);
-  });
-  body.addEventListener("input", (event) => {
-    if (event.target.closest("form[method=post]")) dirty = true;
   });
   body.addEventListener("submit", async (event) => {
     const form = event.target;
@@ -172,7 +178,6 @@ if (panel?.showModal) {
     try {
       const response = await fetch(form.action, { method: "POST", body: data });
       if (response.redirected && response.ok) {
-        dirty = false;
         changed = true;
         if (
           opener?.hasAttribute("data-panel-refresh") ||
@@ -197,30 +202,7 @@ if (panel?.showModal) {
       form.removeAttribute("aria-busy");
     }
   });
-  function isBackdropClick(event) {
-    if (event.target !== panel || event.button !== 0) return false;
-    const { left, right, top, bottom } = panel.getBoundingClientRect();
-    return (
-      event.clientX < left ||
-      event.clientX >= right ||
-      event.clientY < top ||
-      event.clientY >= bottom
-    );
-  }
-  let pressedBackdrop = false;
-  panel.addEventListener("pointerdown", (event) => {
-    pressedBackdrop = isBackdropClick(event);
-  });
-  panel.addEventListener("click", (event) => {
-    if (
-      pressedBackdrop &&
-      isBackdropClick(event) &&
-      panel.dataset.variant === "modal" &&
-      body.querySelector("[data-expense-form], [data-settlement-form]")
-    )
-      close();
-    pressedBackdrop = false;
-  });
+  window.splitlyDismissOnBackdrop(panel, close);
   closeButton.addEventListener("click", close);
   panel.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -229,7 +211,6 @@ if (panel?.showModal) {
   panel.addEventListener("close", () => {
     request?.abort();
     body.replaceChildren();
-    dirty = false;
     if (changed) location.reload();
     else opener?.focus();
   });

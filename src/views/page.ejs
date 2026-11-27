@@ -81,7 +81,7 @@
     </div>
     <%- include('partials/app-navigation', { navigationMode:'mobile', navItem, navUrl }) %>
     <dialog class="remote-panel" data-remote-panel
-      data-close-label="<%= t('close') %>" data-loading-label="<%= t('loading') %>" data-unsaved-label="<%= t('unsaved') %>" data-error-label="<%= t('serverError') %>" aria-labelledby="remote-heading">
+      data-close-label="<%= t('close') %>" data-loading-label="<%= t('loading') %>" data-error-label="<%= t('serverError') %>" aria-labelledby="remote-heading">
       <header class="remote-heading"><h2 id="remote-heading"></h2><button type="button" class="icon-button" data-panel-close aria-label="<%= t('close') %>"><%- include('partials/icon',{name:'close'}) %></button></header>
       <div data-panel-body></div>
     </dialog>

@@ -61,7 +61,7 @@
   <section class="panel">
     <p class="form-guidance"><%= t('settlementPolicy') %></p>
     <% if (maxAmount !== undefined) { %><p class="stack"><strong><%= t('maxPayment') %> · <%= money(maxAmount, currency) %></strong></p><% } %>
-    <form method="post" action="<%= payment ? root + '/' + payment.id + '/edit' : root %>" class="stack" data-settlement-form>
+    <form method="post" action="<%= payment ? root + '/' + payment.id + '/edit' : root %>" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <% if (payment) { %><input type="hidden" name="version" value="<%= payment.version %>">
       <% } else { %><input type="hidden" name="submissionKey" value="<%= form.submissionKey %>"><% } %>
@@ -82,7 +82,7 @@
         <%- include('date-picker', {fieldId:'settlement-date', fieldName:'date', labelKey:'settlementDate', value:form.date, maxDate:form.latestDate, required:true}) %>
       </div>
       <label><%= t('settlementNote') %><textarea name="note" maxlength="2000" rows="3"><%= form.note %></textarea></label>
-      <div class="row"><button class="primary"><%= t('save') %></button><a <% if (payment) { %>data-panel-link data-panel-discard<% } else { %>data-panel-cancel<% } %> href="<%= payment ? root + '/' + payment.id : root %>"><%= t('cancel') %></a></div>
+      <div class="row"><button class="primary"><%= t('save') %></button><a <% if (payment) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= payment ? root + '/' + payment.id : root %>"><%= t('cancel') %></a></div>
     </form>
   </section>
 <% } else if (screen === 'settlementHistory') { %>

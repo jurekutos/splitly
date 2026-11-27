@@ -70,7 +70,7 @@ const prefix = 'expense';
     </div>
   </details>
   <div class="row expense-form-actions">
-    <a <% if (expense) { %>data-panel-link data-panel-discard<% } else { %>data-panel-cancel<% } %> href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a>
+    <a <% if (expense) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= expense ? root + '/' + expense.id : root %>"><%= t('cancel') %></a>
     <button type="submit" class="primary"><%= t('saveExpense') %></button>
   </div>
 </form>

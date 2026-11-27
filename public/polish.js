@@ -34,5 +34,6 @@ if (dialog?.showModal && form && trigger) {
     dialog.showModal();
     form.elements.name.focus();
   });
+  window.splitlyDismissOnBackdrop(dialog, () => dialog.close());
   dialog.addEventListener("close", () => trigger.focus());
 }
