@@ -4,7 +4,7 @@ import { expenseService, today } from "./expenses.js";
 import { groupService, inviteHash } from "./groups.js";
 import { currencies, decimalString, moneyLabel, precision } from "./money.js";
 import { receiptUpload, sanitizeReceipts } from "./receipts.js";
-import { locales } from "./i18n.js";
+import { formatMemberCount, locales } from "./i18n.js";
 import { ledgerService } from "./ledger.js";
 import { settlementService } from "./settlements.js";
 import { mountSettlements } from "./settlement-routes.js";
@@ -81,6 +81,7 @@ export function mountGroups(
       currentGroup: groups.selected(req.user.id, groupList),
       currencies,
       groupPath,
+      memberCountLabel: (count) => formatMemberCount(res.locals.locale, count),
       decimalMoney: (amount, currency) =>
         decimalString(amount, precision(currency)),
       money: (amount, currency) =>
@@ -107,8 +108,10 @@ export function mountGroups(
       );
     });
   }
-  router.get("/groups", (_req, res) =>
-    render(res, "groups", "groups", {
+  function groupsPage(res, createError = null, values = {}) {
+    return render(res, "groups", "groups", {
+      createError,
+      createValues: values,
       groupCards: res.locals.groupList.map((group) => ({
         ...group,
         memberCount: groups.activeMembers(group.id).length,
@@ -117,11 +120,17 @@ export function mountGroups(
           0n,
         ),
       })),
-    }),
-  );
-  router.post("/groups", (req, res) =>
-    res.redirect(303, groupPath(groups.create(ctx(req), req.body))),
-  );
+    });
+  }
+  router.get("/groups", (_req, res) => groupsPage(res));
+  router.post("/groups", (req, res) => {
+    try {
+      return res.redirect(303, groupPath(groups.create(ctx(req), req.body)));
+    } catch (error) {
+      if (!(error instanceof InputError) || error.status !== 422) throw error;
+      return groupsPage(res.status(error.status), error.message, req.body);
+    }
+  });
   router.post("/groups/switch", (req, res) =>
     res.redirect(303, groupPath(groups.select(req.user.id, req.body.group))),
   );
@@ -154,12 +163,13 @@ export function mountGroups(
   const groupBack = (req, res) =>
     res.redirect(303, base(req) + "/manage?tab=" + groupTab(req.path));
   const expenseBack = (req, res) => res.redirect(303, base(req) + "/expenses");
-  const groupPage = (req, res, error, status = 200) => {
+  const groupPage = (req, res, managementError, status = 200) => {
     const share = req.session.sharedInvitation;
-    const managementTabs =
-      req.group.role === "admin"
-        ? ["members", "invitations", "general"]
-        : ["members", "general"];
+    const managementTabs = ["members", "invitations", "general"];
+    const isAdmin = req.group.role === "admin";
+    const invitations = isAdmin ? groups.invitations(id(req)) : [];
+    const members = groups.allMembers(id(req));
+    const activeMembers = members.filter((member) => !member.left_at);
     const shared = share?.groupId === id(req) && req.group.role === "admin";
     const managementTab = managementTabs.includes(req.query.tab)
       ? req.query.tab
@@ -168,14 +178,26 @@ export function mountGroups(
         : shared
           ? "invitations"
           : "members";
-    const inviteUrl =
-      shared && managementTab === "invitations" ? share.url : null;
-    if (inviteUrl) delete req.session.sharedInvitation;
+    const sharedLink = shared && managementTab === "invitations";
+    const generatedInvite = sharedLink
+      ? invitations.find(({ id }) => id === share.id)
+      : null;
+    if (sharedLink) delete req.session.sharedInvitation;
     return render(res.status(status), "group", "manageGroup", {
-      members: groups.allMembers(id(req)),
-      invitations:
-        req.group.role === "admin" ? groups.invitations(id(req)) : [],
-      inviteUrl,
+      members,
+      memberCount: activeMembers.length,
+      canLeave:
+        !isAdmin ||
+        activeMembers.some(
+          (member) =>
+            member.id !== req.group.membership_id && member.role === "admin",
+        ),
+      invitations,
+      generatedInvite,
+      inviteUrl: generatedInvite ? share.url : null,
+      unavailableInvite: sharedLink && !generatedInvite,
+      managementError,
+      managementValues: managementError ? req.body : {},
       managementTabs,
       managementTab,
       currencyLocked: Boolean(
@@ -183,7 +205,6 @@ export function mountGroups(
           .prepare("SELECT 1 FROM expenses WHERE group_id = ? LIMIT 1")
           .get(id(req)),
       ),
-      error,
     });
   };
 
@@ -198,57 +219,93 @@ export function mountGroups(
     limit,
     categories: expenses.categories,
   });
+  function manageAction(action) {
+    return (req, res) => {
+      try {
+        return action(req, res);
+      } catch (error) {
+        if (!(error instanceof InputError) || error.status !== 422) throw error;
+        return groupPage(req, res, error.message, error.status);
+      }
+    };
+  }
   scoped.get("/manage", (req, res) => groupPage(req, res, null));
-  scoped.post("/manage", (req, res) => {
-    groups.update(ctx(req), id(req), req.body);
-    groupBack(req, res);
-  });
-  scoped.post("/leave", (req, res) => {
-    if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
-    groups.leave(ctx(req), id(req), null);
-    res.redirect(303, "/app/groups");
-  });
-  scoped.post("/delete", (req, res) => {
-    groups.remove(ctx(req), id(req), req.body.confirm);
-    res.redirect(303, "/app/groups");
-  });
-  scoped.post("/members/:memberId/role", (req, res) => {
-    groups.changeRole(
-      ctx(req),
-      id(req),
-      positiveId(req.params.memberId),
-      req.body.role,
-    );
-    groupBack(req, res);
-  });
-  scoped.post("/members/:memberId/remove", (req, res) => {
-    const memberId = positiveId(req.params.memberId);
-    if (!memberId) throw new InputError("notFound", 404);
-    if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
-    groups.leave(ctx(req), id(req), memberId);
-    res.redirect(
-      303,
-      memberId === req.group.membership_id
-        ? "/app/groups"
-        : base(req) + "/manage?tab=members",
-    );
-  });
-  scoped.post("/invites", (req, res) => {
-    const invite = groups.invite(ctx(req), id(req), req.body);
-    if (invite.email) {
-      deliver({ ...invite, purpose: "invite" });
-      req.session.notice = "invitationQueued";
-    } else {
-      const url = new URL("/invite", config.origin);
-      url.searchParams.set("token", invite.token);
-      req.session.sharedInvitation = { groupId: id(req), url: url.href };
-    }
-    groupBack(req, res);
-  });
-  scoped.post("/invites/:inviteId/revoke", (req, res) => {
-    groups.revoke(ctx(req), id(req), positiveId(req.params.inviteId));
-    groupBack(req, res);
-  });
+  scoped.post(
+    "/manage",
+    manageAction((req, res) => {
+      groups.update(ctx(req), id(req), req.body);
+      req.session.notice = "saved";
+      groupBack(req, res);
+    }),
+  );
+  scoped.post(
+    "/leave",
+    manageAction((req, res) => {
+      if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
+      groups.leave(ctx(req), id(req), null);
+      res.redirect(303, "/app/groups");
+    }),
+  );
+  scoped.post(
+    "/delete",
+    manageAction((req, res) => {
+      groups.remove(ctx(req), id(req), req.body.confirm);
+      res.redirect(303, "/app/groups");
+    }),
+  );
+  scoped.post(
+    "/members/:memberId/role",
+    manageAction((req, res) => {
+      groups.changeRole(
+        ctx(req),
+        id(req),
+        positiveId(req.params.memberId),
+        req.body.role,
+      );
+      groupBack(req, res);
+    }),
+  );
+  scoped.post(
+    "/members/:memberId/remove",
+    manageAction((req, res) => {
+      const memberId = positiveId(req.params.memberId);
+      if (!memberId) throw new InputError("notFound", 404);
+      if (req.body.confirm !== "yes") throw new InputError("confirmLeaveError");
+      groups.leave(ctx(req), id(req), memberId);
+      res.redirect(
+        303,
+        memberId === req.group.membership_id
+          ? "/app/groups"
+          : base(req) + "/manage?tab=members",
+      );
+    }),
+  );
+  scoped.post(
+    "/invites",
+    manageAction((req, res) => {
+      const invite = groups.invite(ctx(req), id(req), req.body);
+      if (invite.email) {
+        deliver({ ...invite, purpose: "invite" });
+        req.session.notice = "invitationQueued";
+      } else {
+        const url = new URL("/invite", config.origin);
+        url.searchParams.set("token", invite.token);
+        req.session.sharedInvitation = {
+          groupId: id(req),
+          id: invite.id,
+          url: url.href,
+        };
+      }
+      groupBack(req, res);
+    }),
+  );
+  scoped.post(
+    "/invites/:inviteId/revoke",
+    manageAction((req, res) => {
+      groups.revoke(ctx(req), id(req), positiveId(req.params.inviteId));
+      groupBack(req, res);
+    }),
+  );
 
   function expenseView(req, res, previous = null, error = null, status = 200) {
     const form = expenses.form(req.group, req.user.id, previous);

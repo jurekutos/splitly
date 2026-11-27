@@ -54,7 +54,7 @@ export function groupService(db) {
     db.prepare(`UPDATE invitations SET revoked_at = ? WHERE group_id = ? AND inviter_id = ?
     AND accepted_at IS NULL AND revoked_at IS NULL`);
   const pendingInvites =
-    db.prepare(`SELECT id, recipient_email, expires_at FROM invitations WHERE group_id = ?
+    db.prepare(`SELECT id, recipient_email, created_at, expires_at FROM invitations WHERE group_id = ?
     AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY id DESC`);
   const validInvite =
     db.prepare(`SELECT i.id, i.group_id, i.recipient_email FROM invitations i JOIN groups g ON g.id = i.group_id
@@ -273,7 +273,12 @@ export function groupService(db) {
               "SELECT locale FROM users WHERE email = ? AND deleted_at IS NULL",
             )
             .get(email);
-        return { token, email, locale: recipient?.locale || "sl" };
+        return {
+          id: lastInsertRowid,
+          token,
+          email,
+          locale: recipient?.locale || "sl",
+        };
       });
     },
     revoke(ctx, id, inviteId) {

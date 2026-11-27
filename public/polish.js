@@ -29,11 +29,51 @@ if (dialog?.showModal && form && trigger) {
     cancel.hidden = false;
     cancel.addEventListener("click", () => dialog.close());
   }
-  trigger.addEventListener("click", (event) => {
-    event.preventDefault();
+  function openCreateGroup() {
     dialog.showModal();
     form.elements.name.focus();
+  }
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    openCreateGroup();
   });
+  if (form.hasAttribute("data-create-error")) openCreateGroup();
   window.splitlyDismissOnBackdrop(dialog, () => dialog.close());
   dialog.addEventListener("close", () => trigger.focus());
+}
+
+for (const form of document.querySelectorAll("[data-group-submit]")) {
+  let submitting = false;
+  const button = form.querySelector("button:not([type=button])");
+  form.addEventListener("submit", (event) => {
+    if (submitting) {
+      event.preventDefault();
+      return;
+    }
+    submitting = true;
+    form.setAttribute("aria-busy", "true");
+    button.disabled = true;
+  });
+  window.addEventListener("pageshow", () => {
+    submitting = false;
+    form.removeAttribute("aria-busy");
+    button.disabled = false;
+  });
+}
+
+for (const copy of document.querySelectorAll("[data-invite-copy]")) {
+  const button = copy.querySelector("[data-copy-invite]");
+  const field = copy.querySelector("input");
+  const status = copy.querySelector("[role=status]");
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(field.value);
+      status.textContent = copy.dataset.copied;
+    } catch {
+      field.focus();
+      field.select();
+      status.textContent = copy.dataset.copyError;
+    }
+  });
 }

@@ -385,5 +385,20 @@
   "statisticsViewAllocated": "Prikaži stroške z dodeljenim deležem",
   "statisticsActualScope": "Vsa obdobja, po zabeleženih poravnavah. Filtri statistike ne vplivajo na to stanje.",
   "statisticsNewSpending": "Nova poraba",
-  "statisticsChange": "Sprememba"
+  "statisticsChange": "Sprememba",
+  "groupView": "Prikaz skupin",
+  "backToGroups": "Nazaj na skupine",
+  "inviteMember": "Povabi člana",
+  "groupYou": "Ti",
+  "groupEmailInvitation": "Povabilo po e-pošti",
+  "groupPendingInvitations": "Čakajoča povabila",
+  "groupInviteCreated": "Ustvarjeno",
+  "groupInviteExpires": "Velja do",
+  "groupInvitePending": "Čaka na sprejem",
+  "groupInviteCopied": "Povezava je kopirana.",
+  "groupInviteCopyError": "Označi povezavo in jo kopiraj ročno.",
+  "groupMemberCount_one": "{count} član",
+  "groupMemberCount_other": "{count} članov",
+  "groupMemberCount_two": "{count} člana",
+  "groupMemberCount_few": "{count} člani"
 }

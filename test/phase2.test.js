@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
+import { formatMemberCount } from "../src/i18n.js";
 import request from "supertest";
 import sharp from "sharp";
 import { hashPassword } from "../src/accounts.js";
@@ -281,6 +282,15 @@ test("group switching persists and last administrator must transfer or delete th
   );
   await accept(member.agent, await shareInvite(owner.agent, first));
   const [ownerRecord, memberRecord] = members(db, first);
+  const nonAdmin = await member.agent.get(first + "/manage").expect(200);
+  assert.doesNotMatch(
+    nonAdmin.text,
+    /class="expense-more group-member-actions"/,
+  );
+  await member.agent
+    .get(first + "/manage?tab=invitations")
+    .expect(200)
+    .expect(/skrbnik/i);
   await post(
     member.agent,
     first + "/members/" + ownerRecord.id + "/role",
@@ -482,6 +492,16 @@ test("three-way expenses, scoped filters and receipts survive audited edits and 
   await accept(third.agent, await shareInvite(owner.agent, group));
   assert.equal(members(db, group).at(-1).id, last);
   await third.agent.get(detail + "/history").expect(200);
+  const historicalShares = amounts();
+  await post(
+    owner.agent,
+    group + "/members/" + second + "/remove",
+    group + "/manage",
+    { confirm: "yes" },
+  );
+  await editor.agent.get(group + "/manage").expect(404);
+  assert.deepEqual(amounts(), historicalShares);
+  await owner.agent.get(detail + "/history").expect(200);
   const audit = db
     .prepare(
       "SELECT action, actor_id, before_json, after_json, request_id FROM audit_events WHERE entity_kind = 'expense' ORDER BY id",
@@ -497,5 +517,33 @@ test("three-way expenses, scoped filters and receipts survive audited edits and 
   assert.throws(
     () => db.prepare("DELETE FROM audit_events").run(),
     /append-only/,
+  );
+});
+
+test("group member counts follow the active locale including Slovenian higher numbers", () => {
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 101, 102, 103, 104, 105].map((count) =>
+      formatMemberCount("sl", count),
+    ),
+    [
+      "1 član",
+      "2 člana",
+      "3 člani",
+      "4 člani",
+      "5 članov",
+      "101 član",
+      "102 člana",
+      "103 člani",
+      "104 člani",
+      "105 članov",
+    ],
+  );
+  assert.deepEqual(
+    [1, 2].map((count) => formatMemberCount("en", count)),
+    ["1 member", "2 members"],
+  );
+  assert.deepEqual(
+    [1, 2].map((count) => formatMemberCount("de", count)),
+    ["1 Mitglied", "2 Mitglieder"],
   );
 });

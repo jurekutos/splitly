@@ -20,7 +20,8 @@ if (shell && toggle) {
   });
 }
 
-const pickers = ".group-picker, .mobile-more, .language-picker, .expense-more";
+const pickers =
+  ".group-picker, .mobile-more, .language-picker, .expense-more, .group-removal";
 document.addEventListener("click", ({ target }) => {
   for (const details of document.querySelectorAll(pickers)) {
     if (details.open && !details.contains(target)) details.open = false;
@@ -240,6 +241,7 @@ if (panel?.showModal) {
 const groups = document.querySelector("[data-group-view]");
 if (groups) {
   const controls = document.querySelectorAll("[data-group-layout]");
+  const preferenceKey = "splitly-groups-" + groups.dataset.groupViewUser;
   function view(layout) {
     groups.dataset.groupView = layout;
     for (const control of controls)
@@ -249,13 +251,13 @@ if (groups) {
       );
   }
   try {
-    if (localStorage.getItem("splitly-groups") === "list") view("list");
+    if (localStorage.getItem(preferenceKey) === "list") view("list");
   } catch {}
   for (const control of controls)
     control.addEventListener("click", () => {
       view(control.dataset.groupLayout);
       try {
-        localStorage.setItem("splitly-groups", control.dataset.groupLayout);
+        localStorage.setItem(preferenceKey, control.dataset.groupLayout);
       } catch {}
     });
 }

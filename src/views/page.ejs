@@ -46,10 +46,29 @@
           <%- include('partials/preferences', { control:'language' }) %>
         </div>
         <header class="app-page-heading">
-          <div><h1><%= t(title) %></h1>
+          <div>
+            <% if (screen === 'group') { %>
+              <a class="hint" href="/app/groups"><%= t('backToGroups') %></a>
+              <h1><%= currentGroup.name %></h1>
+              <div class="row group-management-meta"><span><%= memberCountLabel(memberCount) %></span><span class="currency-tag"><%= currentGroup.currency %></span></div>
+            <% } else { %><h1><%= t(title) %></h1><% } %>
             <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
           </div>
           <% if (screen === 'groupHome') { %><%- include('partials/dashboard-period') %><% } %>
+          <% if (screen === 'groups') { %>
+            <div class="row group-header-actions">
+              <div class="row segmented" role="group" aria-label="<%= t('groupView') %>">
+                <button type="button" data-group-layout="cards" aria-pressed="true"><%= t('cards') %></button>
+                <button type="button" data-group-layout="list" aria-pressed="false"><%= t('listView') %></button>
+              </div>
+              <a class="button primary" href="#create-group" data-open-create-group><%- include('partials/icon',{name:'plus'}) %><%= t('createGroup') %></a>
+            </div>
+          <% } else if (screen === 'group') { %>
+            <form method="post" action="/app/groups/switch">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button name="group" value="<%= currentGroup.id %>"><%= t('dashboard') %></button>
+            </form>
+          <% } %>
           <% if (screen === 'settlementList') { %>
             <a class="button primary" href="<%= navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
           <% } %>
@@ -103,7 +122,12 @@
         <%- include('partials/invite') %>
       <% } else { %>
         <article class="panel reading">
-          <div><h1><%= t(title) %></h1>
+          <div>
+            <% if (screen === 'group') { %>
+              <a class="hint" href="/app/groups"><%= t('backToGroups') %></a>
+              <h1><%= currentGroup.name %></h1>
+              <div class="row group-management-meta"><span><%= memberCountLabel(memberCount) %></span><span class="currency-tag"><%= currentGroup.currency %></span></div>
+            <% } else { %><h1><%= t(title) %></h1><% } %>
             <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
           </div>
           <% if (screen === 'public') { %>

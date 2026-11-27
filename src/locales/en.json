@@ -385,5 +385,18 @@
   "statisticsViewAllocated": "View expenses with an allocated share",
   "statisticsActualScope": "All periods, after recorded settlements. Analytics filters do not affect this balance.",
   "statisticsNewSpending": "New spending",
-  "statisticsChange": "Change"
+  "statisticsChange": "Change",
+  "groupView": "Group view",
+  "backToGroups": "Back to groups",
+  "inviteMember": "Invite member",
+  "groupYou": "You",
+  "groupEmailInvitation": "Email invitation",
+  "groupPendingInvitations": "Pending invitations",
+  "groupInviteCreated": "Created",
+  "groupInviteExpires": "Expires",
+  "groupInvitePending": "Pending",
+  "groupInviteCopied": "Link copied.",
+  "groupInviteCopyError": "Select the link and copy it manually.",
+  "groupMemberCount_one": "{count} member",
+  "groupMemberCount_other": "{count} members"
 }

@@ -385,5 +385,18 @@
   "statisticsViewAllocated": "Ausgaben mit zugeteiltem Anteil anzeigen",
   "statisticsActualScope": "Alle Zeiträume nach erfassten Zahlungen. Statistikfilter verändern diesen Saldo nicht.",
   "statisticsNewSpending": "Neue Ausgaben",
-  "statisticsChange": "Veränderung"
+  "statisticsChange": "Veränderung",
+  "groupView": "Gruppenansicht",
+  "backToGroups": "Zurück zu den Gruppen",
+  "inviteMember": "Mitglied einladen",
+  "groupYou": "Du",
+  "groupEmailInvitation": "E-Mail-Einladung",
+  "groupPendingInvitations": "Offene Einladungen",
+  "groupInviteCreated": "Erstellt",
+  "groupInviteExpires": "Gültig bis",
+  "groupInvitePending": "Offen",
+  "groupInviteCopied": "Link kopiert.",
+  "groupInviteCopyError": "Markiere den Link und kopiere ihn manuell.",
+  "groupMemberCount_one": "{count} Mitglied",
+  "groupMemberCount_other": "{count} Mitglieder"
 }
