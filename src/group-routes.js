@@ -1,11 +1,12 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { InputError, positiveId } from "./audit.js";
 import { expenseService, today } from "./expenses.js";
 import { groupService, inviteHash } from "./groups.js";
 import { currencies, decimalString, moneyLabel, precision } from "./money.js";
 import { receiptUpload, sanitizeReceipts } from "./receipts.js";
 import { formatMemberCount, locales } from "./i18n.js";
-import { ledgerService } from "./ledger.js";
+import { projectService } from "./projects.js";
+import { expensePeriod, ledgerService } from "./ledger.js";
 import { settlementService } from "./settlements.js";
 import { mountSettlements } from "./settlement-routes.js";
 import { statisticsService } from "./statistics.js";
@@ -32,10 +33,17 @@ export function mountGroups(
   { db, context, limit, deliver, config, requireUser },
 ) {
   const groups = groupService(db);
-  const expenses = expenseService(db, groups);
+  const projects = projectService(db, groups);
+  const expenses = expenseService(db, groups, projects);
   const ledger = ledgerService(db, groups, expenses);
-  const settlements = settlementService(db, groups, ledger);
-  const statistics = statisticsService(db, groups, ledger, expenses.categories);
+  const settlements = settlementService(db, groups, ledger, projects);
+  const statistics = statisticsService(
+    db,
+    groups,
+    ledger,
+    expenses.categories,
+    projects,
+  );
   const exportData = exportService(db, groups);
   const router = Router({ caseSensitive: true, strict: true });
   const ctx = (req) => ({ actor: req.user.id, requestId: req.requestId });
@@ -81,6 +89,7 @@ export function mountGroups(
       currentGroup: groups.selected(req.user.id, groupList),
       currencies,
       groupPath,
+      currentProject: null,
       memberCountLabel: (count) => formatMemberCount(res.locals.locale, count),
       decimalMoney: (amount, currency) =>
         decimalString(amount, precision(currency)),
@@ -208,7 +217,14 @@ export function mountGroups(
     });
   };
 
-  mountSettlements(scoped, { ledger, settlements, ctx, base, render });
+  mountSettlements(scoped, {
+    ledger,
+    settlements,
+    ctx,
+    base,
+    render,
+    projects,
+  });
   mountStatistics(scoped, {
     db,
     groups,
@@ -308,7 +324,23 @@ export function mountGroups(
   );
 
   function expenseView(req, res, previous = null, error = null, status = 200) {
-    const form = expenses.form(req.group, req.user.id, previous);
+    const selection =
+      req.method === "POST"
+        ? positiveId(req.body?.project)
+        : positiveId(req.query.project);
+    const selectedProject = selection
+      ? projects.list(req.group).find((project) => project.id === selection)
+      : null;
+    if (selection && !selectedProject && req.method === "GET")
+      throw new InputError("notFound", 404);
+    if (!previous && selectedProject?.archived_at && req.method === "GET")
+      throw new InputError("projectArchivedError", 409);
+    const form = expenses.form(
+      req.group,
+      req.user.id,
+      previous,
+      selectedProject,
+    );
     if (req.method === "POST" && req.body && status !== 409) {
       const fields = req.body;
       const ids = new Set([fields.participants].flat().map(positiveId));
@@ -320,6 +352,7 @@ export function mountGroups(
       const text = (key, fallback = "") =>
         typeof fields[key] === "string" ? fields[key] : fallback;
       Object.assign(form, {
+        projectId: fields.project === "" ? null : form.projectId,
         amount: text("amount"),
         date: text("date", today()),
         payer: positiveId(fields.payer),
@@ -349,17 +382,50 @@ export function mountGroups(
       listing: expenses.list(id(req), req.query, req.group.membership_id),
       categories: expenses.categories,
       members: groups.allMembers(id(req)),
+      expenseProjects: projects.list(req.group),
     }),
   );
   scoped.get("/expenses/new", (req, res) => expenseView(req, res));
   scoped.get("/expenses/deleted", (req, res) =>
     render(res, "deletedExpenses", "deletedExpenses", {
-      items: expenses.deleted(id(req)),
+      items: expenses.deleted(id(req), req.group.membership_id),
     }),
   );
+  scoped.param("expenseId", (req, _res, next, expenseId) => {
+    const expense = expenses.find(id(req), expenseId, true);
+    if (expense.project_id)
+      projects.requireProject(req.group, expense.project_id);
+    next();
+  });
+  const visibleExpenseHistory = (req, expenseId) => {
+    const details = expenses.history(id(req), expenseId);
+    const allowed = new Set(
+      projects.list(req.group).map((project) => project.id),
+    );
+    const visible = (snapshot) =>
+      snapshot?.projectId && !allowed.has(snapshot.projectId) ? null : snapshot;
+    return {
+      expense: details.expense,
+      history: details.history
+        .map(
+          ({
+            before_json: _beforeJson,
+            after_json: _afterJson,
+            before,
+            after,
+            ...entry
+          }) => ({
+            ...entry,
+            before: visible(before),
+            after: visible(after),
+          }),
+        )
+        .filter(({ before, after }) => before || after),
+    };
+  };
   scoped.get("/expenses/:expenseId", (req, res) => {
     const expenseId = positiveId(req.params.expenseId);
-    const details = expenses.history(id(req), expenseId);
+    const details = visibleExpenseHistory(req, expenseId);
     if (details.expense.deleted_at) throw new InputError("notFound", 404);
     const saved = req.session.savedExpense;
     const confirmed =
@@ -376,7 +442,7 @@ export function mountGroups(
   );
   scoped.get("/expenses/:expenseId/history", (req, res) =>
     render(res, "expenseHistory", "expenseHistory", {
-      ...expenses.history(id(req), positiveId(req.params.expenseId)),
+      ...visibleExpenseHistory(req, positiveId(req.params.expenseId)),
       members: groups.allMembers(id(req)),
     }),
   );
@@ -447,12 +513,157 @@ export function mountGroups(
   }
   scoped.post("/expenses", captureUpload, saveExpense);
   scoped.post("/expenses/:expenseId/edit", captureUpload, saveExpense);
+
+  const projectBase = (req) => base(req) + "/projects/" + req.project.id;
+  const projectProps = (req) => {
+    const activeMembers = groups.allMembers(id(req));
+    const selected = req.project
+      ? projects.memberIds(id(req), req.project.id)
+      : activeMembers.filter((m) => !m.left_at).map((m) => m.id);
+    return {
+      projectMembers: activeMembers.filter(
+        (m) => !m.left_at || selected.includes(m.id),
+      ),
+      selected,
+    };
+  };
+  const projectEdit = (req, res, error = null, status = 200) =>
+    render(
+      res.status(status),
+      req.project ? "projectSettings" : "projectNew",
+      req.project ? "settings" : "newProject",
+      {
+        ...projectProps(req),
+        error,
+        fields: req.method === "POST" ? req.body : null,
+      },
+    );
+  const saveProject = (req, res) => {
+    try {
+      const saved = projects.save(
+        ctx(req),
+        id(req),
+        req.project?.id ?? null,
+        req.body,
+      );
+      req.session.notice = "saved";
+      return res.redirect(
+        303,
+        base(req) + "/projects/" + saved + (req.project ? "/settings" : ""),
+      );
+    } catch (error) {
+      if (!(error instanceof InputError) || error.status !== 422) throw error;
+      return projectEdit(req, res, error.message, error.status);
+    }
+  };
+  scoped.get("/projects", (req, res) => {
+    const projectPeriod = expensePeriod(req.query);
+    const archived = req.query.status === "archived";
+    render(res, "projects", "projects", {
+      projectPeriod,
+      archived,
+      projectList: projects
+        .list(req.group, projectPeriod, true)
+        .filter((project) => Boolean(project.archived_at) === archived),
+    });
+  });
+  scoped.get("/projects/new", (req, res) => {
+    groups.requireGroup(req.user.id, id(req), true);
+    projectEdit(req, res);
+  });
+  scoped.post("/projects", saveProject);
+  const projectRouter = Router({
+    mergeParams: true,
+    caseSensitive: true,
+    strict: true,
+  });
+  scoped.use(
+    "/projects/:projectId",
+    (req, res, next) => {
+      const settings =
+        req.path.endsWith("/settings") ||
+        req.path.endsWith("/archive") ||
+        req.path.endsWith("/restore");
+      req.project = projects.requireProject(
+        req.group,
+        req.params.projectId,
+        settings,
+      );
+      res.locals.currentProject = req.project;
+      res.locals.projectRoot = projectBase(req);
+      res.locals.projectAccess = projects
+        .memberIds(id(req), req.project.id)
+        .includes(req.group.membership_id);
+      next();
+    },
+    projectRouter,
+  );
+  projectRouter.get("/", (req, res) => {
+    const projectPeriod = expensePeriod(req.query);
+    const project = projects
+      .list(req.group, projectPeriod)
+      .find((p) => p.id === req.project.id);
+    const shared = Boolean(project.include_in_group_settlements);
+    const contribution = ledger.periodBalances(
+      id(req),
+      projectPeriod,
+      project.id,
+    );
+    render(res, "projectHome", "overview", {
+      project,
+      projectPeriod,
+      contribution,
+      outstanding: shared ? null : ledger.overview(id(req), project.id),
+      recent: expenses
+        .list(
+          id(req),
+          { ...projectPeriod, period: "custom", project: project.id },
+          req.group.membership_id,
+        )
+        .items.slice(0, 5),
+    });
+  });
+  projectRouter.get("/expenses", (req, res) =>
+    render(res, "expenses", "expenses", {
+      listing: expenses.list(
+        id(req),
+        { ...req.query, project: req.project.id },
+        req.group.membership_id,
+      ),
+      categories: expenses.categories,
+      members: groups.allMembers(id(req)),
+      expenseProjects: [],
+    }),
+  );
+  projectRouter.get("/expenses/deleted", (req, res) =>
+    render(res, "deletedExpenses", "deletedExpenses", {
+      items: expenses.deleted(id(req), req.group.membership_id, req.project.id),
+    }),
+  );
+  projectRouter.get("/settings", (req, res) => projectEdit(req, res));
+  projectRouter.post("/settings", saveProject);
+  for (const action of ["archive", "restore"])
+    projectRouter.post("/" + action, (req, res) => {
+      if (req.body.confirm !== "yes") throw new InputError();
+      projects.archive(ctx(req), id(req), req.project.id, action === "archive");
+      res.redirect(303, projectBase(req) + "/settings");
+    });
+  mountSettlements(projectRouter, {
+    ledger,
+    settlements,
+    projects,
+    ctx,
+    base: projectBase,
+    render,
+    projectOnly: true,
+  });
   scoped.use((error, req, res, next) => {
     if (!(error instanceof InputError) || !req.group) return next(error);
     if (
       req.method === "POST" &&
       !req.path.startsWith("/expenses") &&
       !req.path.startsWith("/settlements") &&
+      !req.path.startsWith("/projects") &&
       error.status === 422
     ) {
       return groupPage(req, res, error.message, error.status);

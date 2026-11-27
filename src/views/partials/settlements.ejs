@@ -1,4 +1,4 @@
-<% const root = groupPath(currentGroup.id) + '/settlements';
+<% const root = locals.settlementRoot || groupPath(currentGroup.id) + '/settlements';
    const currency = currentGroup.currency;
    const date = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
    const dateLabel = (iso) => date.format(new Date(iso + 'T00:00:00Z'));

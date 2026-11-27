@@ -1,0 +1,104 @@
+<% const groupRoot = groupPath(currentGroup.id);
+   const projectListRoot = groupRoot + '/projects';
+   const pagePeriod = locals.projectPeriod;
+   const scopedParams = pagePeriod ? new URLSearchParams({preset:pagePeriod.preset || 'custom',from:pagePeriod.from,to:pagePeriod.to}) : null;
+   const dateLabel = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale,{dateStyle:'medium',timeZone:'UTC'});
+   const admin = currentGroup.role === 'admin';
+%>
+<% if (screen === 'projects') { %>
+  <div class="row spread project-toolbar">
+    <nav class="tabs" aria-label="<%= t('projectStatus') %>">
+      <a href="?status=active&<%= scopedParams %>" <%= !archived ? 'aria-current=page' : '' %>><%= t('activeProjects') %></a>
+      <a href="?status=archived&<%= scopedParams %>" <%= archived ? 'aria-current=page' : '' %>><%= t('archivedProjects') %></a>
+    </nav>
+    <% if (admin) { %><a class="button primary" href="<%= projectListRoot %>/new"><%= t('newProject') %></a><% } %>
+  </div>
+  <form method="get" action="<%= projectListRoot %>" class="row project-toolbar">
+    <input type="hidden" name="status" value="<%= archived ? 'archived' : 'active' %>">
+    <label><%= t('reportPeriod') %><select name="preset">
+      <% for (const key of ['thisMonth','previousMonth','last12Months']) { %><option value="<%= key %>" <%= pagePeriod.preset === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
+    </select></label><button><%= t('filter') %></button>
+    <span class="hint"><%= dateLabel.formatRange(new Date(pagePeriod.from+'T00:00:00Z'),new Date(pagePeriod.to+'T00:00:00Z')) %></span>
+  </form>
+  <%- include('project-cards',{items:projectList, scopedParams}) %>
+<% } else if (screen === 'projectShared') { %>
+  <section class="panel stack">
+    <h2><%= t('sharedProjectPool') %></h2>
+    <p><%= t('projectSharedPool') %></p>
+    <div><a class="button primary" href="<%= groupRoot %>/settlements"><%= t('settlements') %></a></div>
+  </section>
+<% } else if (screen === 'projectHome') { %>
+  <div class="stack project-overview">
+    <p class="row"><span class="status"><%= t(project.archived_at ? 'projectArchived' : 'active') %></span>
+      <span class="status"><%= t(project.include_in_group_settlements ? 'sharedProjectPool' : 'separateProjectPool') %></span>
+      <span class="hint"><%= memberCountLabel(project.memberCount) %></span></p>
+    <% if (project.description) { %><p class="expense-memo"><%= project.description %></p><% } %>
+    <div class="settings-grid">
+      <%- include('kpi',{label:t('periodSpending'), value:money(project.total,currentGroup.currency), metricIcon:'expenses', detail:dateLabel.formatRange(new Date(pagePeriod.from+'T00:00:00Z'),new Date(pagePeriod.to+'T00:00:00Z'))}) %>
+      <% if (outstanding) { %>
+        <%- include('kpi',{label:t('outstandingBalance'),value:money(outstanding.totalDebt,currentGroup.currency),detail:t('allTime'),metricIcon:'settlements'}) %>
+      <% } else { const mine = contribution.find(row=>row.id===currentGroup.membership_id)?.net ?? 0n; %>
+        <%- include('kpi',{label:t('projectContribution'),value:money(mine,currentGroup.currency),detail:t('projectSharedPool'),metricIcon:'settlements'}) %>
+      <% } %>
+    </div>
+    <section class="panel stack">
+      <div class="row spread"><h2><%= t('recentPeriodExpenses') %></h2><a href="<%= projectRoot %>/expenses?from=<%= pagePeriod.from %>&amp;to=<%= pagePeriod.to %>"><%= t('expenses') %></a></div>
+      <% if (!recent.length) { %><p class="hint"><%= t('noExpenses') %></p><% } %>
+      <ul class="expense-list"><% for (const item of recent) { %><li class="row spread">
+        <a data-panel="drawer" href="<%= groupRoot %>/expenses/<%= item.id %>"><%= item.title %></a>
+        <strong><%= money(item.amount_minor,currentGroup.currency) %></strong>
+      </li><% } %></ul>
+    </section>
+  </div>
+<% } else {
+   const creating = screen === 'projectNew';
+   const current = creating ? null : currentProject;
+   const values = fields || {};
+   const checked = fields ? [values.members].flat().map(String) : selected.map(String);
+%>
+  <section class="panel stack project-settings">
+    <% if (admin) { %>
+      <form method="post" action="<%= creating ? projectListRoot : projectRoot+'/settings' %>" class="stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="memberSelection" value="yes">
+        <label><%= t('projectName') %><input name="name" value="<%= typeof values.name==='string' ? values.name : current?.name || '' %>" maxlength="80" required></label>
+        <label><%= t('description') %><textarea name="description" rows="3" maxlength="2000"><%= typeof values.description==='string' ? values.description : current?.description || '' %></textarea></label>
+        <fieldset class="stack">
+          <legend><%= t('members') %></legend>
+          <div class="project-member-options">
+            <% for (const member of projectMembers) { %>
+              <label class="check-label"><input type="checkbox" name="members" value="<%= member.id %>" <%= checked.includes(String(member.id)) ? 'checked' : '' %>><span><%= member.name %><%= member.left_at ? ' · '+t('formerMember') : '' %></span></label>
+            <% } %>
+          </div>
+        </fieldset>
+        <label><%= t('projectSpendingOption') %><select name="spending">
+          <option value="1"><%= t('projectEnabled') %></option><option value="0" <%= String(values.spending ?? current?.include_in_group_spending ?? '1') === '0' ? 'selected' : '' %>><%= t('projectDisabled') %></option>
+        </select></label>
+        <label><%= t('projectSettlementOption') %><select name="settlements">
+          <option value="1"><%= t('sharedProjectPool') %></option><option value="0" <%= String(values.settlements ?? current?.include_in_group_settlements ?? '1') === '0' ? 'selected' : '' %>><%= t('separateProjectPool') %></option>
+        </select></label>
+        <p class="hint"><%= t('projectOptionsHelp') %></p>
+        <% if (creating) { %><div><button class="primary"><%= t('newProject') %></button></div>
+        <% } else { %><details><summary class="button"><%= t('save') %></summary>
+          <p><%= t('projectConfirmSettings') %></p><button class="primary"><%= t('save') %></button>
+        </details><% } %>
+      </form>
+    <% } else { %>
+      <dl class="record-meta">
+        <div><dt><%= t('projectSpendingOption') %></dt><dd><%= t(current.include_in_group_spending ? 'projectEnabled' : 'projectDisabled') %></dd></div>
+        <div><dt><%= t('projectSettlementOption') %></dt><dd><%= t(current.include_in_group_settlements ? 'sharedProjectPool' : 'separateProjectPool') %></dd></div>
+      </dl>
+      <p><%= t('members') %> &middot; <%= projectMembers.filter(m=>selected.includes(m.id)).map(m=>m.name).join(', ') %></p>
+    <% } %>
+  </section>
+  <% if (admin && !creating) { const action=current.archived_at ? 'restore' : 'archive'; %>
+    <details class="panel stack project-settings">
+      <summary><%= t(current.archived_at ? 'restoreProject' : 'archiveProject') %></summary>
+      <form method="post" action="<%= projectRoot + '/' + action %>" class="stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <p><%= t('projectArchiveHelp') %></p>
+        <div><button name="confirm" value="yes"><%= t(current.archived_at ? 'restoreProject' : 'archiveProject') %></button></div>
+      </form>
+    </details>
+  <% } %>
+<% } %>

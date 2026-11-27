@@ -16,6 +16,7 @@ function initializeExpenseForms(root) {
     });
     const participants = [...form.querySelectorAll("[data-participant]")]
       .map((row) => ({
+        row,
         check: row.querySelector('[name="participants"]'),
         label: row.querySelector("[data-share-input]"),
         input: row.querySelector("[data-share-input] input"),
@@ -49,10 +50,13 @@ function initializeExpenseForms(root) {
     function refresh() {
       const method = selector.value;
       help.textContent = help.dataset[method];
-      const checked = participants.filter(({ check }) => check.checked);
+      const checked = participants.filter(
+        ({ check }) => check.checked && !check.disabled,
+      );
       const amount = toMinor(form.elements.amount.value, places);
       for (const entry of participants) {
-        entry.label.hidden = method === "equal" || !entry.check.checked;
+        entry.label.hidden =
+          method === "equal" || !entry.check.checked || entry.check.disabled;
         entry.input.disabled = entry.label.hidden;
         entry.output.textContent = "";
       }
@@ -130,6 +134,51 @@ function initializeExpenseForms(root) {
       }
     }
 
+    const project = form.elements.project;
+    if (project) {
+      const allowed = () =>
+        project.selectedOptions[0]?.dataset.members?.split(",") ?? null;
+      let modifiedSplit =
+        form.dataset.editing === "true" ||
+        form.querySelector("[role=alert]") !== null;
+      for (const { check, input } of participants) {
+        check.addEventListener("input", () => {
+          modifiedSplit = true;
+        });
+        input.addEventListener("input", () => {
+          modifiedSplit = true;
+        });
+      }
+      function updateProject(event) {
+        const members = allowed();
+        const original =
+          form.dataset.editing === "true" &&
+          form.dataset.originalProject === project.value;
+        for (const entry of participants) {
+          const retained = original && entry.check.defaultChecked;
+          const eligible =
+            retained ||
+            (entry.row.dataset.former !== "true" &&
+              (!members || members.includes(entry.check.value)));
+          if (event && !modifiedSplit) entry.check.checked = eligible;
+          entry.check.disabled = !eligible;
+          entry.row.hidden = !eligible;
+        }
+        const payer = form.elements.payer;
+        for (const option of payer.options) {
+          const retained = original && option.defaultSelected;
+          option.disabled =
+            !retained &&
+            (option.dataset.former === "true" ||
+              Boolean(members && !members.includes(option.value)));
+          option.hidden = option.disabled;
+        }
+        if (payer.selectedOptions[0]?.disabled) payer.selectedIndex = -1;
+        refresh();
+      }
+      project.addEventListener("change", updateProject);
+      updateProject();
+    }
     form.addEventListener("input", refresh);
     form.addEventListener(
       "invalid",

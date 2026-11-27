@@ -75,7 +75,7 @@ test("migrations enforce foreign keys and seed exactly the 14 localized category
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   assert.equal(
     db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n,
-    5,
+    6,
   );
   const codes = db
     .prepare("SELECT code FROM expense_categories ORDER BY code")

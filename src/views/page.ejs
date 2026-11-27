@@ -33,10 +33,10 @@
   </header>
   <% } %>
   <% if (privatePage) { %>
-    <% const navItem = screen.startsWith('expense') || screen === 'deletedExpenses' ? 'expenses' : screen.startsWith('settlement') ? 'settlements' :
+    <% const navItem = currentProject || screen.startsWith('project') ? 'projects' : screen.startsWith('expense') || screen === 'deletedExpenses' ? 'expenses' : screen.startsWith('settlement') ? 'settlements' :
        screen === 'export' ? 'statistics' : screen === 'group' ? 'groups' : title;
        const navUrl = (item) => item === 'dashboard' ? (currentGroup ? groupPath(currentGroup.id) : '/app') :
-         ['expenses', 'settlements', 'statistics'].includes(item) && currentGroup ? groupPath(currentGroup.id) + '/' + item : '/app/' + item;
+         ['expenses', 'settlements', 'statistics', 'projects'].includes(item) && currentGroup ? groupPath(currentGroup.id) + '/' + item : '/app/' + item;
     %>
     <div class="app-shell">
       <%- include('partials/app-navigation', { navigationMode: 'sidebar', navItem, navUrl }) %>
@@ -47,11 +47,12 @@
         </div>
         <header class="app-page-heading <%= screen === 'groupHome' ? 'dashboard-heading' : '' %>">
           <div>
+            <% if (currentProject) { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/projects"><%= currentGroup.name %> &middot; <%= t('projects') %></a><% } %>
             <% if (screen === 'group') { %>
               <a class="hint" href="/app/groups"><%= t('backToGroups') %></a>
               <h1><%= currentGroup.name %></h1>
               <div class="row group-management-meta"><span><%= memberCountLabel(memberCount) %></span><span class="currency-tag"><%= currentGroup.currency %></span></div>
-            <% } else { %><h1><%= t(title) %></h1><% } %>
+            <% } else { %><h1><%= currentProject && ['projectHome','projectSettings','projectShared','expenses','settlementList'].includes(screen) ? currentProject.name : t(title) %></h1><% } %>
             <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
           </div>
           <% if (screen === 'groupHome') { %><%- include('partials/dashboard-period') %><% } %>
@@ -70,12 +71,20 @@
             </form>
           <% } %>
           <% if (screen === 'settlementList') { %>
-            <a class="button primary" href="<%= navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
+            <a class="button primary" href="<%= locals.settlementRoot || navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
           <% } %>
-          <% if (currentGroup && ['expenses','statistics'].includes(screen)) { %>
-            <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
+          <% if (currentGroup && ['expenses','statistics','projectHome'].includes(screen) && !currentProject?.archived_at) { %>
+            <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new<%= currentProject ? '?project='+currentProject.id : '' %>" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
         </header>
+        <% if (currentProject) { %>
+          <nav class="tabs" aria-label="<%= t('projects') %>">
+            <% for (const [key,path] of [['overview',''],['expenses','/expenses'],['settlements','/settlements'],['settings','/settings']]) {
+                 if (!projectAccess && key !== 'settings') continue;
+                 const active = key === 'overview' ? screen === 'projectHome' : key === 'settings' ? screen === 'projectSettings' : key === 'expenses' ? screen === 'expenses' : screen.startsWith('settlement') || screen === 'projectShared';
+            %><a href="<%= projectRoot+path %>" <%= active ? 'aria-current=page' : '' %>><%= t(key) %></a><% } %>
+          </nav>
+        <% } %>
         <div data-page-content>
         <%- include('partials/feedback') %>
         <% if (screen === 'dashboard') { %>
@@ -84,6 +93,8 @@
             <p><%= t('onboardText') %></p>
             <a class="button primary stack" href="/app/groups"><%= t('createGroup') %></a>
           </section>
+        <% } else if (screen.startsWith('project')) { %>
+          <%- include('partials/project-pages') %>
         <% } else if (['groups', 'group', 'groupHome'].includes(screen)) { %>
           <%- include('partials/group-pages') %>
         <% } else if (['expenses', 'expenseDetail', 'expenseForm', 'expenseHistory', 'expenseDelete', 'deletedExpenses'].includes(screen)) { %>

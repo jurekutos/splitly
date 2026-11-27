@@ -1,5 +1,6 @@
 import writeExcelFile from "write-excel-file/node";
 import { InputError } from "./audit.js";
+import { projectVisible } from "./projects.js";
 import { transaction } from "./db.js";
 import { decimalString, precision } from "./money.js";
 
@@ -22,12 +23,15 @@ const files = [
       "payer",
       "amount",
       "currency",
+      "project_id",
+      "project_name",
     ],
     sql: `SELECT e.id, e.date, e.title, e.description, e.category_code, m.id AS payer_membership_id, u.name AS payer,
-      e.amount_minor, e.currency
+      e.amount_minor, e.currency, e.project_id, p.name AS project_name
       FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
       JOIN users u ON u.id = m.user_id
-      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL ORDER BY e.date, e.id`,
+      LEFT JOIN projects p ON p.id=e.project_id
+      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL AND ${projectVisible("e", "?")} ORDER BY e.date, e.id`,
     row: (r) => [
       r.id,
       r.date,
@@ -38,6 +42,8 @@ const files = [
       r.payer,
       { minor: r.amount_minor },
       r.currency,
+      r.project_id,
+      r.project_name,
     ],
   },
   {
@@ -51,12 +57,15 @@ const files = [
       "amount",
       "currency",
       "allocation_percent",
+      "project_id",
+      "project_name",
     ],
-    sql: `SELECT e.id, e.date, a.membership_id, u.name AS participant, a.amount_minor, a.percent_bps, e.currency
+    sql: `SELECT e.id, e.date, a.membership_id, u.name AS participant, a.amount_minor, a.percent_bps, e.currency, e.project_id, p.name AS project_name
       FROM expenses e JOIN expense_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id
       JOIN group_memberships m ON m.group_id = a.group_id AND m.id = a.membership_id
       JOIN users u ON u.id = m.user_id
-      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL ORDER BY e.date, e.id, a.membership_id`,
+      LEFT JOIN projects p ON p.id=e.project_id
+      WHERE e.group_id = ? AND e.date BETWEEN coalesce(?, e.date) AND coalesce(?, e.date) AND e.deleted_at IS NULL AND ${projectVisible("e", "?")} ORDER BY e.date, e.id, a.membership_id`,
     row: (r) => [
       r.id,
       r.date,
@@ -65,6 +74,8 @@ const files = [
       { minor: r.amount_minor },
       r.currency,
       r.percent_bps === null ? null : { bps: r.percent_bps },
+      r.project_id,
+      r.project_name,
     ],
   },
   {
@@ -83,14 +94,17 @@ const files = [
       "reversed_at_utc",
       "recorded_by",
       "note",
+      "project_id",
+      "project_name",
     ],
     sql: `SELECT s.id, s.date, s.sender_membership_id, a.name AS sender, s.recipient_membership_id, b.name AS recipient,
-      s.amount_minor, s.currency, s.reversed_at, recorder.name AS recorded_by, s.note
+      s.amount_minor, s.currency, s.reversed_at, recorder.name AS recorded_by, s.note, s.project_id, p.name AS project_name
       FROM settlements s JOIN group_memberships sender ON sender.group_id = s.group_id AND sender.id = s.sender_membership_id
       JOIN users a ON a.id = sender.user_id
       JOIN group_memberships recipient ON recipient.group_id = s.group_id AND recipient.id = s.recipient_membership_id
       JOIN users b ON b.id = recipient.user_id JOIN users recorder ON recorder.id = s.created_by
-      WHERE s.group_id = ? AND s.date BETWEEN coalesce(?, s.date) AND coalesce(?, s.date) ORDER BY s.date, s.id`,
+      LEFT JOIN projects p ON p.id=s.project_id
+      WHERE s.group_id = ? AND s.date BETWEEN coalesce(?, s.date) AND coalesce(?, s.date) AND ${projectVisible("s", "?")} ORDER BY s.date, s.id`,
     row: (r) => [
       r.id,
       r.date,
@@ -104,6 +118,8 @@ const files = [
       r.reversed_at === null ? "" : new Date(r.reversed_at).toISOString(),
       r.recorded_by,
       r.note,
+      r.project_id,
+      r.project_name,
     ],
   },
 ];
@@ -123,7 +139,12 @@ export function exportService(db, groups) {
         const sheets = queries.map(
           ({ sheet, kind, columns, statement, row }) => {
             const rows = [];
-            for (const record of statement.iterate(group.id, from, to)) {
+            for (const record of statement.iterate(
+              group.id,
+              from,
+              to,
+              group.membership_id,
+            )) {
               count++;
               const cells = row(record);
               for (const cell of cells)

@@ -5,7 +5,7 @@
 <% if (screen === 'export') { %>
   <section class="panel">
     <p><%= t('exportDescription') %></p>
-    <p><%= t('exportContents') %></p>
+    <p><%= t('exportContents') %> <%= t('projectExportScope') %></p>
     <form method="get" action="<%= root %>/export" class="stack" data-date-range>
       <div class="form-columns">
         <%- include('date-picker', {fieldId:'export-from', fieldName:'from', labelKey:'dateFrom', value:range.from, required:true}) %>
@@ -41,10 +41,10 @@
     code, current:report.byCategory.get(code) ?? 0n, previous:report.previousCategories.get(code) ?? 0n,
   })).sort((a,b)=>a.current === b.current ? Number(b.previous-a.previous) : Number(b.current-a.current));
   const expenseUrl = (range = period, patch = {}) => {
-    const query = {period:'custom',from:range.from,to:range.to,category:report.category,payer:report.payer,participant:report.participant,member:report.member,...patch};
+    const query = {project:report.scope,period:'custom',from:range.from,to:range.to,category:report.category,payer:report.payer,participant:report.participant,member:report.member,...patch};
     return base+'/expenses?'+new URLSearchParams(Object.entries(query).filter(([,value])=>value));
   };
-  const memberLink = (person,key,value) => value > 0n && (!report[key] || report[key] === person.id)
+  const memberLink = (person,key,value) => !report.hasRestricted && value > 0n && (!report[key] || report[key] === person.id)
     ? expenseUrl(period,{[key]:person.id}) : null;
   const tabLink = (item) => {
     const qs = new URLSearchParams(filters);
@@ -60,7 +60,7 @@
 %>
   <div class="stack statistics-page">
     <section class="filter-strip statistics-toolbar">
-      <% const advancedCount = [report.category,report.payer,report.participant,report.member,report.comparison==='previousPeriod'].filter(Boolean).length; %>
+      <% const advancedCount = [report.category,report.payer,report.participant,report.member,report.comparison==='previousPeriod',report.scope!=='default'].filter(Boolean).length; %>
       <form method="get" action="<%= root %>" data-statistics-filters data-date-range>
         <input type="hidden" name="tab" value="<%= tab %>">
         <div class="toolbar">
@@ -81,6 +81,11 @@
           </div>
         </div>
         <div class="form-columns filter-extra" id="report-filters" data-open-if-active="<%= Boolean(advancedCount) %>">
+          <label><%= t('project') %><select name="project">
+            <% for (const [value,label] of [['default',t('groupSpendingScope')],['regular',t('regularExpenses')],['all',t('allProjectsSpending')],...report.projects.map(p=>[String(p.id),p.name])]) { %>
+              <option value="<%= value %>" <%= report.scope===value ? 'selected' : '' %>><%= label %></option>
+            <% } %>
+          </select></label>
           <label><%= t('category') %>
             <select name="category"><option value=""><%= t('all') %></option>
               <% for (const code of categories) { %><option value="<%= code %>" <%= report.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
@@ -103,6 +108,7 @@
           </label>
         </div>
       </form>
+      <% if (report.hasRestricted) { %><p class="hint statistics-scope"><%= t('projectAggregateAccess') %></p><% } %>
       <% if (report.member) { %><p class="hint statistics-scope"><%= t('statisticsMemberScope') %></p><% } %>
       <div class="row filter-caption"><span><%= periodText(period) %></span>
         <span class="statistics-export-scope"><%= t('statisticsExportScope') %></span>
@@ -118,7 +124,7 @@
       <% if (tab === 'overview') { %>
         <div class="kpi-grid statistics-kpis">
           <%- include('kpi',{label:t('periodSpending'),value:amount(report.total),metricIcon:'expenses',emphasis:true}) %>
-          <%- include('kpi',{label:t('monthlyAverage'),value:amount(report.average.amount),metricIcon:'statistics',helpLabel:t('statisticsMethod'),helpText:t(report.average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete')}) %>
+          <%- include('kpi',{label:t('monthlyAverage'),value:amount(report.average.amount),metricIcon:'statistics',helpLabel:t('statisticsMethod'),helpText:t('monthlyAverageActiveMonths')}) %>
           <%- include('kpi',{label:t('expenseCount'),value:new Intl.NumberFormat(locale).format(report.expenseCount),metricIcon:'expenses'}) %>
           <%- include('kpi',{label:t('primaryCategory'),value:report.primaryCategory?t(report.primaryCategory):'—',metricIcon:report.primaryCategory || 'statistics'}) %>
         </div>
@@ -127,12 +133,12 @@
         <h2><%= t('spendingTrend') %></h2>
         <% if (report.expenseCount) { const points = report.trend.points; %>
           <%- include('money-chart', {chartType:report.trend.type, labels:points.map(pointLabel), chartDetails:points.map(periodText),
-            chartLinks:[points.map(point=>point.count ? expenseUrl(point) : null)],
+            chartLinks:[points.map(point=>point.count && !report.hasRestricted ? expenseUrl(point) : null)],
             series:[{label:t('periodSpending'),values:points.map(point=>point.amount)}]}) %>
           <details class="analytics-values"><summary><%= t('viewValues') %></summary>
             <ul class="expense-list">
               <% for (const point of points) { %><li class="row spread">
-                <% if (point.count) { %><a href="<%= expenseUrl(point) %>"><%= periodText(point) %></a>
+                <% if (point.count && !report.hasRestricted) { %><a href="<%= expenseUrl(point) %>"><%= periodText(point) %></a>
                 <% } else { %><span><%= periodText(point) %></span><% } %>
                 <strong><%= amount(point.amount) %></strong>
               </li><% } %>
@@ -246,7 +252,7 @@
       <div class="analytics-grid">
         <section class="panel analytics-panel">
           <h2><%= t('outstandingBalance') %></h2>
-          <p class="hint"><%= t('statisticsActualScope') %></p>
+          <p class="hint"><%= t('mainPoolActualScope') %></p>
           <p class="row spread"><span><%= t('totalDebts') %></span><strong class="analytics-delta"><%= amount(outstanding.totalDebt) %></strong></p>
           <ul class="expense-list"><% for (const person of outstanding.rows) { %><li class="row spread">
             <span><%= person.name %></span><strong><%= person.net === 0n ? t('balanced') : t(person.net < 0n ? 'owes' : 'toReceive')+' '+amount(person.net < 0n ? -person.net : person.net) %></strong>
@@ -256,11 +262,11 @@
       </div>
       <section class="panel analytics-panel" id="payment-history">
         <h2><%= t('recordedPayments') %></h2>
-        <p class="hint"><%= t('paymentFiltersScope') %></p>
+        <p class="hint"><%= t('paymentFiltersScope') %> &middot; <%= report.paymentPool ? report.selectedProject.name : t('sharedProjectPool') %></p>
         <% if (!report.payments.length) { %><p class="hint"><%= t('noSettlements') %></p><% } %>
         <ul class="expense-list analytics-records">
           <% for (const item of report.payments) { const status=item.reversed_at ? 'reversed' : 'active'; %>
-            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %>/settlements/<%= item.id %>">
+            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %><%= report.paymentPool ? '/projects/'+report.paymentPool : '' %>/settlements/<%= item.id %>">
               <%= report.names.get(item.sender_membership_id) %> &#8594; <%= report.names.get(item.recipient_membership_id) %></a>
               <p class="hint"><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time> &middot; <span class="status" data-status="<%= status %>"><%= t(status) %></span></p>
             </div><div class="statistics-payment-amount"><span class="hint"><%= t('amount') %></span><strong><%= amount(item.amount_minor) %></strong></div></li>

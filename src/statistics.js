@@ -1,3 +1,4 @@
+import { groupSpending, projectVisible } from "./projects.js";
 import { InputError, positiveId } from "./audit.js";
 import {
   dashboardSpendingChart,
@@ -15,8 +16,11 @@ function increment(map, key, value) {
   map.set(key, (map.get(key) ?? 0n) + BigInt(value));
 }
 
-export function statisticsService(db, groups, ledger, categories) {
+export function statisticsService(db, groups, ledger, categories, projects) {
   const expenseFilter = `e.group_id = $groupId AND e.deleted_at IS NULL AND e.date BETWEEN $from AND $to
+    AND (CASE WHEN $project IS NOT NULL THEN e.project_id=$project
+      WHEN $scope='regular' THEN e.project_id IS NULL
+      WHEN $scope='default' THEN ${groupSpending("e")} ELSE 1 END)
     AND ($category IS NULL OR e.category_code = $category)
     AND ($member IS NULL OR e.payer_membership_id = $member OR EXISTS (
       SELECT 1 FROM expense_allocations filtered WHERE filtered.group_id = e.group_id
@@ -25,7 +29,7 @@ export function statisticsService(db, groups, ledger, categories) {
     AND ($participant IS NULL OR EXISTS (
       SELECT 1 FROM expense_allocations p WHERE p.group_id=e.group_id AND p.expense_id=e.id AND p.membership_id=$participant))`;
   const expenseRows =
-    db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id
+    db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id, ${projectVisible("e", "$viewer")} AS visible
     FROM expenses e WHERE ${expenseFilter} ORDER BY e.date, e.id`);
   const comparisonRows = db.prepare(
     `SELECT e.amount_minor, e.category_code FROM expenses e WHERE ${expenseFilter}`,
@@ -35,7 +39,7 @@ export function statisticsService(db, groups, ledger, categories) {
     JOIN expense_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id WHERE ${expenseFilter}`);
   const recentSettlements =
     db.prepare(`SELECT id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at
-    FROM settlements WHERE group_id = $groupId AND date BETWEEN $from AND $to
+    FROM settlements WHERE group_id = $groupId AND project_id IS $paymentPool AND date BETWEEN $from AND $to
     AND ($member IS NULL OR sender_membership_id = $member OR recipient_membership_id = $member)
     ORDER BY date DESC, id DESC LIMIT $limit OFFSET $offset`);
 
@@ -66,8 +70,17 @@ export function statisticsService(db, groups, ledger, categories) {
     ];
   }
 
-  function report(groupId, query, tab) {
+  function report(group, query, tab) {
+    const groupId = group.id;
     const period = reportPeriod(query);
+    const scope = query.project || "default";
+    const selectedProject = ["default", "regular", "all"].includes(scope)
+      ? null
+      : projects.requireProject(group, scope);
+    const paymentPool =
+      selectedProject?.include_in_group_settlements === 0
+        ? selectedProject.id
+        : null;
     const people = groups.allMembers(groupId);
     const member = query.member ? positiveId(query.member) : null;
     const category = query.category || null;
@@ -89,7 +102,15 @@ export function statisticsService(db, groups, ledger, categories) {
     )
       throw new InputError("filterError");
 
-    const criteria = { groupId, member, category, payer, participant };
+    const criteria = {
+      groupId,
+      member,
+      category,
+      payer,
+      participant,
+      scope,
+      project: selectedProject?.id ?? null,
+    };
     const params = { ...criteria, from: period.from, to: period.to };
     const monthly = new Map();
     const yearly = new Map();
@@ -99,12 +120,17 @@ export function statisticsService(db, groups, ledger, categories) {
     const largest = [];
     let total = 0n;
     let expenseCount = 0;
+    let hasRestricted = false;
     const buckets = timeBuckets(period.from, period.to);
     const spending = new Map();
-    for (const row of expenseRows.iterate(params)) {
+    for (const row of expenseRows.iterate({
+      ...params,
+      viewer: group.membership_id,
+    })) {
       const amount = BigInt(row.amount_minor);
       total += amount;
       expenseCount++;
+      if (!row.visible) hasRestricted = true;
       increment(monthly, row.date.slice(0, 7), amount);
       increment(yearly, row.date.slice(0, 4), amount);
       increment(byCategory, row.category_code, amount);
@@ -118,8 +144,8 @@ export function statisticsService(db, groups, ledger, categories) {
       day.count++;
       spending.set(row.date, day);
       if (
-        largest.length < 5 ||
-        row.amount_minor >= largest.at(-1).amount_minor
+        row.visible &&
+        (largest.length < 5 || row.amount_minor >= largest.at(-1).amount_minor)
       ) {
         largest.push(row);
         largest.sort(
@@ -139,6 +165,7 @@ export function statisticsService(db, groups, ledger, categories) {
       from: period.from,
       to: period.to,
       member,
+      paymentPool,
       limit: settlementPageSize + 1,
       offset: (page - 1) * settlementPageSize,
     });
@@ -175,6 +202,11 @@ export function statisticsService(db, groups, ledger, categories) {
     }
     return {
       period,
+      scope,
+      selectedProject,
+      paymentPool,
+      hasRestricted,
+      projects: projects.list(group),
       people,
       member,
       category,
@@ -187,7 +219,7 @@ export function statisticsService(db, groups, ledger, categories) {
         (best, item) => (!best || item[1] > best[1] ? item : best),
         null,
       )?.[0],
-      average: monthlyAverage(total, period),
+      average: monthlyAverage(total, monthly.size),
       monthly,
       yearly,
       byCategory,

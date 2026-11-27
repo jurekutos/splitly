@@ -6,7 +6,7 @@
     </div>
     <%- include('group-picker') %>
     <nav class="side-nav" aria-label="<%= t('navigation') %>">
-      <% for (const item of ['dashboard', 'expenses', 'settlements', 'statistics', 'groups']) { %>
+      <% for (const item of ['dashboard', 'expenses', 'settlements', 'statistics', ...(currentGroup ? ['projects'] : []), 'groups']) { %>
         <a href="<%= navUrl(item) %>" title="<%= t(item) %>" <%= navItem === item ? 'aria-current=page' : '' %>><%- include('icon', { name:item }) %><span><%= t(item) %></span></a>
       <% } %>
     </nav>
@@ -32,7 +32,7 @@
       <summary><%- include('icon', { name:'more' }) %><small><%= t('more') %></small></summary>
       <div class="mobile-menu panel">
         <%- include('group-picker') %>
-        <% for (const item of ['statistics','groups','settings','profile']) { %>
+        <% for (const item of ['statistics', ...(currentGroup ? ['projects'] : []),'groups','settings','profile']) { %>
           <a class="side-link" href="<%= item === 'profile' ? '/app/settings?section=profile' : navUrl(item) %>" <%= navItem === item ? 'aria-current=page' : '' %>><%= t(item) %></a>
         <% } %>
         <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button><%- include('icon', {name:'logout'}) %><%= t('logout') %></button></form>

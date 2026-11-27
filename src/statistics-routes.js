@@ -14,14 +14,19 @@ export function mountStatistics(
       db,
       () => {
         groups.requireGroup(req.user.id, req.group.id);
-        const report = statistics.report(req.group.id, query, tab);
+        const report = statistics.report(req.group, query, tab);
         return {
           report,
           outstanding:
             tab === "settlements" ? ledger.overview(req.group.id) : null,
           periodBalances:
             tab === "settlements"
-              ? ledger.periodBalances(req.group.id, report.period)
+              ? ledger.periodBalances(
+                  req.group.id,
+                  report.period,
+                  report.selectedProject?.id ?? null,
+                  report.scope,
+                )
               : null,
         };
       },
@@ -31,6 +36,7 @@ export function mountStatistics(
       tab,
       preset: report.period.preset,
       year: report.period.year,
+      project: report.scope,
     });
     if (report.period.preset === "custom") {
       filters.set("from", report.period.from);

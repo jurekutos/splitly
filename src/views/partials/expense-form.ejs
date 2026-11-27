@@ -3,7 +3,7 @@ const expense = form.expense;
 const prefix = 'expense';
 %>
 <form method="post" action="<%= expense ? root + '/' + expense.id + '/edit' : root %>" enctype="multipart/form-data"
-  class="stack expense-form" data-expense-form data-places="<%= places %>" data-currency="<%= currentGroup.currency %>" data-split-error="<%= t('splitError') %>">
+  class="stack expense-form" data-expense-form data-places="<%= places %>" data-currency="<%= currentGroup.currency %>" data-split-error="<%= t('splitError') %>" data-original-project="<%= expense?.project_id ?? '' %>" data-editing="<%= Boolean(expense) %>">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <% if (expense) { %><input type="hidden" name="version" value="<%= expense.version %>"><% } %>
   <div class="form-columns">
@@ -14,9 +14,9 @@ const prefix = 'expense';
   </div>
   <div class="form-columns">
         <label><%= t('payer') %>
-          <select name="payer">
+          <select name="payer" required>
             <% for (const member of form.payers) { %>
-              <option value="<%= member.id %>" <%= form.payer === member.id ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option>
+              <option value="<%= member.id %>" data-former="<%= Boolean(member.left_at) %>" <%= form.payer === member.id ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option>
             <% } %>
           </select>
         </label>
@@ -27,6 +27,15 @@ const prefix = 'expense';
           </select>
         </label>
   </div>
+  <% if (form.projects.length) { %>
+    <label><%= t('project') %><select name="project" aria-describedby="expense-project-help">
+      <option value=""<%= form.projectId ? '' : ' selected' %>><%= t('regularExpenses') %></option>
+      <% for (const project of form.projects) { %>
+        <option value="<%= project.id %>" data-members="<%= project.members.join(',') %>" <%= form.projectId === project.id ? 'selected' : '' %>><%= project.name %><%= project.archived_at ? ' ('+t('archivedProjects')+')' : '' %></option>
+      <% } %>
+    </select></label>
+    <p class="hint" id="expense-project-help"><%= t('expenseProjectHelp') %></p>
+  <% } %>
   <%- include('date-picker', {fieldId:'expense-date', fieldName:'date', labelKey:'expenseDate', value:form.date, required:true}) %>
   <section class="expense-split stack" aria-labelledby="expense-split-title">
     <h2 id="expense-split-title"><%= t('expenseSplit') %></h2>
@@ -40,7 +49,7 @@ const prefix = 'expense';
         <p class="hint" data-split-help data-equal="<%= t('equalHint') %>" data-exact="<%= t('exactHint') %>" data-percent="<%= t('percentHint') %>"><%= t(form.method + 'Hint') %></p>
 
         <% for (const member of form.participants) { %>
-          <div class="participant-row" data-participant>
+          <div class="participant-row" data-participant data-former="<%= Boolean(member.left_at) %>">
             <label class="check-label"><input type="checkbox" name="participants" value="<%= member.id %>" <%= member.selected ? 'checked' : '' %>>
               <span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span></label>
             <label data-share-input><span class="sr-only"><%= t('share') %> · <%= member.name %></span>

@@ -14,6 +14,7 @@ const validSubmission = (key) =>
 
 function snapshot(payment) {
   return {
+    projectId: payment.project_id,
     from: payment.sender_membership_id,
     to: payment.recipient_membership_id,
     amount: payment.amount_minor,
@@ -32,7 +33,7 @@ function availableAmount(balance, from, to) {
   return owing < due ? owing : due;
 }
 
-export function settlementService(db, groups, ledger) {
+export function settlementService(db, groups, ledger, projects) {
   const memberJoins = `FROM settlements s
     JOIN group_memberships sender ON sender.group_id = s.group_id AND sender.id = s.sender_membership_id
     JOIN users a ON a.id = sender.user_id
@@ -43,22 +44,22 @@ export function settlementService(db, groups, ledger) {
 
   const byId =
     db.prepare(`SELECT s.*, a.name AS sender_name, b.name AS recipient_name, recorder.name AS recorded_by
-    ${memberJoins} JOIN users recorder ON recorder.id = s.created_by WHERE s.group_id = ? AND s.id = ?`);
+    ${memberJoins} JOIN users recorder ON recorder.id = s.created_by WHERE s.group_id = ? AND s.id = ? AND s.project_id IS ?`);
   const auditFor =
     db.prepare(`SELECT a.action, a.at, a.before_json, a.after_json, u.name AS actor_name
     FROM audit_events a JOIN users u ON u.id = a.actor_id
     WHERE a.group_id = ? AND a.entity_kind = 'settlement' AND a.entity_id = ? ORDER BY a.id DESC`);
   const bySubmission = db.prepare(
-    "SELECT id FROM settlements WHERE group_id = ? AND created_by = ? AND submission_key = ?",
+    "SELECT id, project_id FROM settlements WHERE group_id = ? AND created_by = ? AND submission_key = ?",
   );
 
-  function find(groupId, id) {
-    const payment = byId.get(groupId, positiveId(id));
+  function find(groupId, id, pool = null) {
+    const payment = byId.get(groupId, positiveId(id), pool);
     if (!payment) throw new InputError("notFound", 404);
     return payment;
   }
 
-  function audit(ctx, groupId, id, action, previous) {
+  function audit(ctx, groupId, id, action, previous, pool) {
     recordAudit(db, {
       ...ctx,
       groupId,
@@ -66,14 +67,19 @@ export function settlementService(db, groups, ledger) {
       id,
       action,
       before: previous ? snapshot(previous) : null,
-      after: snapshot(find(groupId, id)),
+      after: snapshot(find(groupId, id, pool)),
     });
   }
 
-  function save(ctx, groupId, id, body) {
+  function save(ctx, groupId, id, body, pool = null) {
     return transaction(db, () => {
       const group = groups.requireGroup(ctx.actor, groupId);
-      const previous = id === null ? null : find(groupId, id);
+      if (
+        pool &&
+        projects.requireProject(group, pool).include_in_group_settlements
+      )
+        throw new InputError("projectSharedPool");
+      const previous = id === null ? null : find(groupId, id, pool);
       if (previous) {
         if (previous.reversed_at)
           throw new InputError("settlementReversed", 409);
@@ -82,6 +88,7 @@ export function settlementService(db, groups, ledger) {
       } else {
         if (!validSubmission(body.submissionKey)) throw new InputError();
         const retry = bySubmission.get(groupId, ctx.actor, body.submissionKey);
+        if (retry && retry.project_id !== pool) throw new InputError();
         if (retry) return retry.id;
       }
 
@@ -123,7 +130,7 @@ export function settlementService(db, groups, ledger) {
         to === previous.recipient_membership_id &&
         amount === previous.amount_minor;
       if (!samePayment) {
-        const baseline = ledger.allTime(groupId, previous?.id ?? 0);
+        const baseline = ledger.allTime(groupId, previous?.id ?? 0, pool);
         const limit = availableAmount(baseline, from, to);
         if (BigInt(amount) > limit) {
           const error = new InputError("settlementOverpay");
@@ -139,14 +146,14 @@ export function settlementService(db, groups, ledger) {
           `UPDATE settlements SET sender_membership_id = ?, recipient_membership_id = ?, amount_minor = ?,
           date = ?, note = ?, updated_by = ?, updated_at = ?, version = version + 1 WHERE group_id = ? AND id = ?`,
         ).run(from, to, amount, body.date, note, ctx.actor, now, groupId, id);
-        audit(ctx, groupId, id, "update", previous);
+        audit(ctx, groupId, id, "update", previous, pool);
         return id;
       }
       const result = db
         .prepare(
           `INSERT INTO settlements (group_id, currency, sender_membership_id, recipient_membership_id,
-        amount_minor, date, note, created_by, updated_by, created_at, updated_at, submission_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        amount_minor, date, note, created_by, updated_by, created_at, updated_at, submission_key, project_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           groupId,
@@ -161,8 +168,9 @@ export function settlementService(db, groups, ledger) {
           now,
           now,
           body.submissionKey,
+          pool,
         );
-      audit(ctx, groupId, result.lastInsertRowid, "create");
+      audit(ctx, groupId, result.lastInsertRowid, "create", null, pool);
       return result.lastInsertRowid;
     });
   }
@@ -170,7 +178,7 @@ export function settlementService(db, groups, ledger) {
   return {
     find,
     save,
-    list(groupId, query = {}) {
+    list(groupId, query = {}, pool = null) {
       const { from, to, status, member, sort = "newest" } = query;
       const order = new Map([
         ["newest", "s.date DESC, s.id DESC"],
@@ -194,7 +202,7 @@ export function settlementService(db, groups, ledger) {
       const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
       const rows = db
         .prepare(
-          `${select} WHERE s.group_id = $group
+          `${select} WHERE s.group_id = $group AND s.project_id IS $pool
         AND ($from IS NULL OR s.date >= $from) AND ($to IS NULL OR s.date <= $to)
         AND ($member IS NULL OR s.sender_membership_id = $member OR s.recipient_membership_id = $member)
         AND ($status = '' OR ($status = 'active' AND s.reversed_at IS NULL) OR ($status = 'reversed' AND s.reversed_at IS NOT NULL))
@@ -204,6 +212,7 @@ export function settlementService(db, groups, ledger) {
         )
         .all({
           group: groupId,
+          pool,
           from: from || null,
           to: to || null,
           member: who,
@@ -220,8 +229,19 @@ export function settlementService(db, groups, ledger) {
         hasMore: rows.length > pageSize,
       };
     },
-    form(group, payment, query = {}) {
-      const members = groups.allMembers(group.id);
+    form(group, payment, query = {}, pool = null) {
+      const balances = ledger.allTime(group.id, 0, pool);
+      const allowed = pool ? projects.memberIds(group.id, pool) : null;
+      const members = groups
+        .allMembers(group.id)
+        .filter(
+          (member) =>
+            !allowed ||
+            allowed.includes(member.id) ||
+            balances.get(member.id) ||
+            member.id === payment?.sender_membership_id ||
+            member.id === payment?.recipient_membership_id,
+        );
       const places = precision(group.currency);
       const latestDate = today();
       if (payment) {
@@ -236,7 +256,7 @@ export function settlementService(db, groups, ledger) {
           note: payment.note,
         };
       }
-      const balances = ledger.allTime(group.id);
+
       const requestedFrom = positiveId(query.from);
       const requestedTo = positiveId(query.to);
       const suggested =
@@ -267,10 +287,11 @@ export function settlementService(db, groups, ledger) {
         submissionKey: randomUUID(),
       };
     },
-    reverse(ctx, groupId, id, version) {
+    reverse(ctx, groupId, id, version, pool = null) {
       transaction(db, () => {
-        groups.requireGroup(ctx.actor, groupId);
-        const payment = find(groupId, id);
+        const group = groups.requireGroup(ctx.actor, groupId);
+        if (pool) projects.requireProject(group, pool);
+        const payment = find(groupId, id, pool);
         if (payment.reversed_at)
           throw new InputError("settlementReversed", 409);
         if (positiveId(version) !== payment.version)
@@ -280,11 +301,11 @@ export function settlementService(db, groups, ledger) {
           `UPDATE settlements SET reversed_at = ?, reversed_by = ?, updated_at = ?, updated_by = ?,
           version = version + 1 WHERE group_id = ? AND id = ?`,
         ).run(now, ctx.actor, now, ctx.actor, groupId, id);
-        audit(ctx, groupId, id, "reverse", payment);
+        audit(ctx, groupId, id, "reverse", payment, pool);
       });
     },
-    history(groupId, id) {
-      const payment = find(groupId, id);
+    history(groupId, id, pool = null) {
+      const payment = find(groupId, id, pool);
       const events = auditFor.all(groupId, payment.id).map((row) => ({
         action: row.action,
         at: row.at,

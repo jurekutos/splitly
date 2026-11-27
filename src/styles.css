@@ -6,6 +6,7 @@
 @import "./settlement-ui.css" layer(polish);
 @import "./statistics-ui.css" layer(polish);
 @import "./groups-ui.css" layer(polish);
+@import "./projects-ui.css" layer(polish);
 @import "./settings-ui.css" layer(polish);
 @import "./date-picker.css" layer(polish);
 @import "./dashboard.css" layer(dashboard);

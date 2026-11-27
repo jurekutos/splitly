@@ -73,25 +73,9 @@ export function precedingRange({ from, to, preset }) {
   return validDate(range.from) && validDate(range.to) ? range : null;
 }
 
-export function monthlyAverage(total, { from, to }) {
-  const [firstYear, firstMonth, firstDay] = from.split("-").map(Number);
-  const [lastYear, lastMonth, lastDay] = to.split("-").map(Number);
-  const firstLength = Number(monthRange(firstYear, firstMonth - 1).to.slice(8));
-  const lastLength = Number(monthRange(lastYear, lastMonth - 1).to.slice(8));
-  const months = (lastYear - firstYear) * 12 + lastMonth - firstMonth + 1;
-  // One common denominator keeps all four possible month lengths exact.
-  const units = 377580n;
-  const portion = (days, length) => (units / BigInt(length)) * BigInt(days);
-  const selected =
-    months === 1
-      ? portion(lastDay - firstDay + 1, firstLength)
-      : portion(firstLength - firstDay + 1, firstLength) +
-        BigInt(months - 2) * units +
-        portion(lastDay, lastLength);
-  return {
-    amount: (total * units + selected / 2n) / selected,
-    partial: firstDay !== 1 || lastDay !== lastLength,
-  };
+export function monthlyAverage(total, monthsWithExpenses) {
+  const months = BigInt(monthsWithExpenses);
+  return { amount: months ? (total + months / 2n) / months : 0n };
 }
 
 export function timeBuckets(from, to, maximum = 24) {

@@ -1,4 +1,5 @@
 import { InputError } from "./audit.js";
+import { groupSpending, mainPool } from "./projects.js";
 import { today, validDate } from "./expenses.js";
 import {
   dashboardSpendingChart,
@@ -87,46 +88,50 @@ export function suggestedTransfers(balances) {
 
 export function ledgerService(db, groups, expenses) {
   const expenseEntries = (
-    dateFilter = "",
+    scope,
   ) => `SELECT e.payer_membership_id AS member_id, e.amount_minor AS amount, e.category_code AS category, e.date
-      FROM expenses e WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter}
+      FROM expenses e WHERE e.group_id = $groupId AND e.deleted_at IS NULL AND ${scope}
     UNION ALL
     SELECT a.membership_id, -a.amount_minor, NULL, e.date
       FROM expense_allocations a JOIN expenses e ON e.group_id = a.group_id AND e.id = a.expense_id
-      WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter}`;
+      WHERE e.group_id = $groupId AND e.deleted_at IS NULL AND ${scope}`;
   const allEntriesSql =
-    expenseEntries() +
+    expenseEntries(
+      `(CASE WHEN $pool IS NULL THEN ${mainPool("e")} ELSE e.project_id=$pool END)`,
+    ) +
     `
     UNION ALL
     SELECT sender_membership_id, amount_minor, NULL, date FROM settlements
-      WHERE group_id = ? AND reversed_at IS NULL AND id <> ?
+      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded
     UNION ALL
     SELECT recipient_membership_id, -amount_minor, NULL, date FROM settlements
-      WHERE group_id = ? AND reversed_at IS NULL AND id <> ?`;
+      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded`;
   const allEntries = db.prepare(allEntriesSql);
   const orderedEntries = db.prepare(
-    `SELECT member_id, amount, date FROM (${allEntriesSql}) WHERE date <= ? ORDER BY date`,
+    `SELECT member_id, amount, date FROM (${allEntriesSql}) WHERE date <= $end ORDER BY date`,
   );
   const periodEntries = db.prepare(
-    expenseEntries(" AND e.date BETWEEN ? AND ?"),
+    expenseEntries(`e.date BETWEEN $from AND $to AND
+    (CASE WHEN $project IS NOT NULL THEN e.project_id=$project
+          WHEN $scope='regular' THEN e.project_id IS NULL
+          WHEN $scope='default' THEN ${groupSpending("e")} ELSE 1 END)`),
   );
-
+  const poolMembers = db.prepare(
+    "SELECT membership_id FROM project_members WHERE group_id=? AND project_id=?",
+  );
   const periodExpenses = db.prepare(`
-    SELECT date, category_code, amount_minor FROM expenses
-    WHERE group_id = ? AND deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date, id
+    SELECT e.date, e.category_code, e.amount_minor FROM expenses e
+    WHERE e.group_id=? AND e.deleted_at IS NULL AND e.date BETWEEN ? AND ? AND ${groupSpending("e")} ORDER BY e.date, e.id
   `);
 
-  function allTime(groupId, excludedSettlement = 0) {
+  function allTime(groupId, excludedSettlement = 0, pool = null) {
     const balances = new Map();
     // A positive net is a receivable. A payment increases its sender's net and decreases its recipient's.
-    for (const { member_id, amount } of allEntries.iterate(
+    for (const { member_id, amount } of allEntries.iterate({
       groupId,
-      groupId,
-      groupId,
-      excludedSettlement,
-      groupId,
-      excludedSettlement,
-    )) {
+      pool,
+      excluded: excludedSettlement,
+    })) {
       add(balances, member_id, BigInt(amount));
     }
     return balances;
@@ -135,15 +140,12 @@ export function ledgerService(db, groups, expenses) {
   function balanceEvolution(groupId, buckets, member) {
     const balances = new Map();
     let receivables = 0n;
-    const entries = orderedEntries.iterate(
+    const entries = orderedEntries.iterate({
       groupId,
-      groupId,
-      groupId,
-      0,
-      groupId,
-      0,
-      buckets.at(-1).to,
-    );
+      pool: null,
+      excluded: 0,
+      end: buckets.at(-1).to,
+    });
     try {
       let event = entries.next();
       return buckets.map(({ label, to }) => {
@@ -166,12 +168,19 @@ export function ledgerService(db, groups, expenses) {
     }
   }
 
-  function overview(groupId) {
-    const balances = allTime(groupId);
+  function overview(groupId, pool = null) {
+    const balances = allTime(groupId, 0, pool);
+    const visible = pool
+      ? new Set(poolMembers.all(groupId, pool).map((m) => m.membership_id))
+      : null;
     const members = groups.allMembers(groupId);
     return {
       rows: members
-        .filter((member) => !member.left_at || balances.get(member.id))
+        .filter(
+          (member) =>
+            ((!visible || visible.has(member.id)) && !member.left_at) ||
+            balances.get(member.id),
+        )
         .map((member) => ({ ...member, net: balances.get(member.id) ?? 0n })),
       totalDebt: [...balances.values()].reduce(
         (total, net) => total + (net > 0n ? net : 0n),
@@ -182,17 +191,16 @@ export function ledgerService(db, groups, expenses) {
     };
   }
 
-  function periodBalances(groupId, period) {
+  function periodBalances(groupId, period, project = null, scope = "all") {
     const net = new Map();
     const shares = new Map();
-    for (const { member_id, amount, category } of periodEntries.iterate(
+    for (const { member_id, amount, category } of periodEntries.iterate({
       groupId,
-      period.from,
-      period.to,
-      groupId,
-      period.from,
-      period.to,
-    )) {
+      from: period.from,
+      to: period.to,
+      project,
+      scope,
+    })) {
       const minor = BigInt(amount);
       add(net, member_id, minor);
       if (!category) add(shares, member_id, -minor);
@@ -207,12 +215,15 @@ export function ledgerService(db, groups, expenses) {
       }));
   }
 
-  function dashboard(groupId, query) {
+  function dashboard(groupId, query, memberId = null) {
     const period = expensePeriod(query);
     const range = { from: period.from, to: period.to };
-    const recent = expenses.list(groupId, range).items.slice(0, 5);
+    const recent = expenses
+      .list(groupId, { ...range, project: "default" }, memberId)
+      .items.slice(0, 5);
     const categories = new Map();
     const daily = new Map();
+    const monthsWithExpenses = new Set();
     let total = 0n;
     for (const { date, category_code, amount_minor } of periodExpenses.iterate(
       groupId,
@@ -224,16 +235,20 @@ export function ledgerService(db, groups, expenses) {
       point.amount += amount;
       point.count++;
       daily.set(date, point);
+      monthsWithExpenses.add(date.slice(0, 7));
       add(categories, category_code, amount);
       total += amount;
     }
-    const expenseLink = new URLSearchParams(range).toString();
+    const expenseLink = new URLSearchParams({
+      ...range,
+      project: "default",
+    }).toString();
     return {
       ...overview(groupId),
       period,
       recent,
       total,
-      average: monthlyAverage(total, period),
+      average: monthlyAverage(total, monthsWithExpenses.size),
       categories,
       trend: dashboardSpendingChart(daily.values(), period),
       expenseLink,

@@ -7,7 +7,7 @@
     <li>
       <div class="analytics-category-head">
         <span class="category-icon"><%- include('icon',{name:code}) %></span>
-        <% if (current > 0n) { %><a href="<%= expenseUrl(report.period,{category:code}) %>"><%= t(code) %></a>
+        <% if (current > 0n && !report.hasRestricted) { %><a href="<%= expenseUrl(report.period,{category:code}) %>"><%= t(code) %></a>
         <% } else { %><strong><%= t(code) %></strong><% } %>
         <strong><%= amount(current) %></strong><span class="hint"><%= percent.format(share) %></span>
       </div>

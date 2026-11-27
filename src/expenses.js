@@ -7,6 +7,7 @@ import {
   precision,
   splitAmount,
 } from "./money.js";
+import { groupSpending, projectVisible } from "./projects.js";
 import { maxReceipts } from "./receipts.js";
 
 const methods = ["equal", "exact", "percent"];
@@ -56,7 +57,7 @@ function selectedIds(value) {
   ).map(positiveId);
 }
 
-export function expenseService(db, groups) {
+export function expenseService(db, groups, projects) {
   const get = db.prepare(`SELECT e.*, u.name AS payer_name FROM expenses e
     JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
     JOIN users u ON u.id = m.user_id WHERE e.group_id = ? AND e.id = ?`);
@@ -90,6 +91,7 @@ export function expenseService(db, groups) {
 
   function snapshot(expense) {
     return {
+      projectId: expense.project_id,
       title: expense.title,
       amountMinor: expense.amount_minor,
       currency: expense.currency,
@@ -126,7 +128,7 @@ export function expenseService(db, groups) {
     });
   }
 
-  function filters(groupId, query) {
+  function filters(groupId, query, membershipId) {
     const { from, to, category, payer, participant, member, month } = query;
     const period = query.period ?? (from || to || month ? "custom" : "all");
     const sort = query.sort || "newest";
@@ -153,8 +155,20 @@ export function expenseService(db, groups) {
     ) {
       throw new InputError("filterError");
     }
-    const where = ["e.group_id = ?", "e.deleted_at IS NULL"];
-    const args = [groupId];
+    const where = [
+      "e.group_id = ?",
+      "e.deleted_at IS NULL",
+      projectVisible("e", "?"),
+    ];
+    const args = [groupId, membershipId];
+    const project = query.project || "all";
+    if (project === "default") where.push(groupSpending("e"));
+    else if (project === "regular") where.push("e.project_id IS NULL");
+    else if (project !== "all") {
+      if (!positiveId(project)) throw new InputError("filterError");
+      where.push("e.project_id = ?");
+      args.push(positiveId(project));
+    }
     if (search) {
       where.push(
         "(instr(case_fold(e.title), case_fold(?)) > 0 OR instr(case_fold(e.description), case_fold(?)) > 0)",
@@ -204,6 +218,7 @@ export function expenseService(db, groups) {
       page,
       values: {
         period,
+        project,
         from,
         to,
         category,
@@ -217,7 +232,7 @@ export function expenseService(db, groups) {
     };
   }
 
-  function inputs(group, previous, body) {
+  function inputs(group, previous, body, projectId) {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description =
       typeof body.description === "string" ? body.description.trim() : "";
@@ -233,8 +248,14 @@ export function expenseService(db, groups) {
       throw new InputError();
     const total = parseDecimal(body.amount, precision(group.currency));
     const payer = positiveId(body.payer);
+    const projectMembers = projectId
+      ? projects.memberIds(group.id, projectId)
+      : null;
     const memberIds = new Set(
-      groups.activeMembers(group.id).map(({ id }) => id),
+      groups
+        .activeMembers(group.id)
+        .filter(({ id }) => !projectMembers || projectMembers.includes(id))
+        .map(({ id }) => id),
     );
     if (!memberIds.has(payer) && payer !== previous?.payer_membership_id)
       throw new InputError("memberError");
@@ -266,7 +287,11 @@ export function expenseService(db, groups) {
     methods,
     find,
     list(groupId, query, membershipId = null) {
-      const { where, args, page, values } = filters(groupId, query);
+      const { where, args, page, values } = filters(
+        groupId,
+        query,
+        membershipId,
+      );
       const ordering = new Map([
         ["newest", "e.date DESC, e.id DESC"],
         ["oldest", "e.date ASC, e.id ASC"],
@@ -280,10 +305,10 @@ export function expenseService(db, groups) {
       if (!ordering.has(values.sort)) throw new InputError("filterError");
       const rows = db
         .prepare(
-          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, u.name AS payer_name,
+          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, e.project_id, p.name AS project_name, u.name AS payer_name,
             (SELECT a.amount_minor FROM expense_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?) AS my_share
         FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
-        JOIN users u ON u.id = m.user_id WHERE ${where} ORDER BY ${ordering.get(values.sort)} LIMIT ? OFFSET ?`,
+        JOIN users u ON u.id = m.user_id LEFT JOIN projects p ON p.id=e.project_id WHERE ${where} ORDER BY ${ordering.get(values.sort)} LIMIT ? OFFSET ?`,
         )
         .all(membershipId, ...args, pageSize + 1, pageSize * (page - 1));
       return {
@@ -293,7 +318,7 @@ export function expenseService(db, groups) {
         hasMore: rows.length > pageSize,
       };
     },
-    form(group, userId, previous) {
+    form(group, userId, previous, selectedProject = null) {
       const method =
         previous?.split_method ||
         db
@@ -317,6 +342,13 @@ export function expenseService(db, groups) {
       );
       return {
         expense: previous,
+        projectId: selectedProject?.id ?? previous?.project_id ?? null,
+        projects: projects
+          .list(group)
+          .filter(
+            (project) =>
+              !project.archived_at || project.id === previous?.project_id,
+          ),
         defaultCategory: categorySet.has(lastCategory) ? lastCategory : "other",
         method,
         date: previous?.date || today(),
@@ -335,7 +367,12 @@ export function expenseService(db, groups) {
             );
             return {
               ...m,
-              selected: !previous || previousIds.has(m.id),
+              selected: previous
+                ? previousIds.has(m.id)
+                : !selectedProject ||
+                  projects
+                    .memberIds(group.id, selectedProject.id)
+                    .includes(m.id),
               share:
                 row && method === "exact"
                   ? decimalString(row.amount_minor, precision(group.currency))
@@ -352,10 +389,35 @@ export function expenseService(db, groups) {
         const previous = id === null ? null : find(groupId, id);
         if (previous && positiveId(body.version) !== previous.version)
           throw new InputError("staleExpense", 409);
+        if (previous?.project_id)
+          projects.requireProject(group, previous.project_id);
+        const rawProject = body.project;
+        const projectId =
+          rawProject === undefined
+            ? (previous?.project_id ?? null)
+            : rawProject === ""
+              ? null
+              : positiveId(rawProject);
+        if (rawProject && !projectId)
+          throw new InputError("projectMembersError");
+        if (projectId) {
+          const target = projects.requireProject(group, projectId);
+          if (target.archived_at && previous?.project_id !== projectId)
+            throw new InputError("projectArchivedError");
+        }
+        if (
+          previous?.project_id &&
+          previous.project_id !== projectId &&
+          projects.requireProject(group, previous.project_id).archived_at
+        )
+          throw new InputError("projectArchivedError");
+        if (previous)
+          projects.assertMove(groupId, previous.project_id, projectId);
         const { title, description, total, payer, shares } = inputs(
           group,
-          previous,
+          previous?.project_id === projectId ? previous : null,
           body,
+          projectId,
         );
         const removed = new Set(
           Array.isArray(body.removeReceipts)
@@ -378,7 +440,7 @@ export function expenseService(db, groups) {
         if (previous) {
           db.prepare(
             `UPDATE expenses SET title = ?, amount_minor = ?, date = ?, payer_membership_id = ?, category_code = ?,
-            description = ?, split_method = ?, updated_by = ?, updated_at = ?, version = version + 1 WHERE group_id = ? AND id = ?`,
+            description = ?, split_method = ?, project_id = ?, updated_by = ?, updated_at = ?, version = version + 1 WHERE group_id = ? AND id = ?`,
           ).run(
             title,
             total,
@@ -387,6 +449,7 @@ export function expenseService(db, groups) {
             body.category,
             description,
             body.method,
+            projectId,
             ctx.actor,
             now,
             groupId,
@@ -399,8 +462,8 @@ export function expenseService(db, groups) {
           expenseId = db
             .prepare(
               `INSERT INTO expenses (group_id, title, amount_minor, currency, date, payer_membership_id,
-            category_code, description, split_method, created_by, updated_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            category_code, description, split_method, project_id, created_by, updated_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
               groupId,
@@ -412,6 +475,7 @@ export function expenseService(db, groups) {
               body.category,
               description,
               body.method,
+              projectId,
               ctx.actor,
               ctx.actor,
               now,
@@ -465,8 +529,10 @@ export function expenseService(db, groups) {
     },
     remove(ctx, groupId, id, version) {
       transaction(db, () => {
-        groups.requireGroup(ctx.actor, groupId);
+        const group = groups.requireGroup(ctx.actor, groupId);
         const expense = find(groupId, id);
+        if (expense.project_id)
+          projects.requireProject(group, expense.project_id);
         if (positiveId(version) !== expense.version)
           throw new InputError("staleExpense", 409);
         db.prepare(
@@ -492,12 +558,12 @@ export function expenseService(db, groups) {
         }));
       return { expense, history };
     },
-    deleted(groupId) {
+    deleted(groupId, membershipId, projectId = null) {
       return db
         .prepare(
-          "SELECT id, title, date FROM expenses WHERE group_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+          `SELECT id,title,date FROM expenses e WHERE e.group_id=? AND e.deleted_at IS NOT NULL AND (? IS NULL OR e.project_id=?) AND ${projectVisible("e", "?")} ORDER BY deleted_at DESC`,
         )
-        .all(groupId);
+        .all(groupId, projectId, projectId, membershipId);
     },
     receipt(groupId, id, key) {
       return db

@@ -1,4 +1,4 @@
-<% const root = groupPath(currentGroup.id) + '/settlements';
+<% const root = locals.settlementRoot || groupPath(currentGroup.id) + '/settlements';
    const currency = currentGroup.currency;
    const mine = outstanding.rows.find(({id}) => id === currentGroup.membership_id)?.net ?? 0n;
    const transfers = outstanding.suggestions;

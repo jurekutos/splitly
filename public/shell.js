@@ -88,7 +88,7 @@ if (panel?.showModal) {
     const target = new URL(url, location.href);
     return (
       target.origin === location.origin &&
-      /^\/app\/groups\/\d+\/(?:expenses|settlements)(?:\/|$)/.test(
+      /^\/app\/groups\/\d+\/(?:projects\/\d+\/)?(?:expenses|settlements)(?:\/|$)/.test(
         target.pathname,
       )
     );

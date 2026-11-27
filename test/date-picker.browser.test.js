@@ -655,5 +655,135 @@ test(
         "2026-11-18",
       );
     }
+    await context.test(
+      "project navigation, contextual panels and lifecycle work on desktop and mobile",
+      async () => {
+        const group = "/app/groups/1";
+        const list = group + "/projects";
+        const trip = list + "/1";
+        await navigate(list + "/new");
+        assert.equal(
+          await evaluate(
+            "document.querySelectorAll('input[name=members]:checked').length",
+          ),
+          2,
+        );
+        await evaluate(
+          "document.querySelector('input[name=name]').value='Browser trip';document.querySelector('select[name=settlements]').value='0'",
+        );
+        await click('form[action="' + list + '"] button.primary');
+        await wait("location.pathname === " + quote(trip));
+        assert.equal(
+          await evaluate(
+            "document.querySelectorAll(" +
+              quote('.tabs a[href^="' + trip + '"]') +
+              ").length",
+          ),
+          4,
+        );
+        await click('header a[data-panel="modal"]');
+        await wait(find("[data-panel-body] select[name=project]"));
+        assert.equal(
+          await evaluate(
+            find("[data-panel-body] select[name=project]") + ".value",
+          ),
+          "1",
+        );
+        await click("[data-panel-close]");
+        await navigate(root);
+        await click("header a.desktop-add");
+        await wait(find("[data-panel-body] select[name=project]"));
+        assert.equal(
+          await evaluate(
+            find("[data-panel-body] select[name=project]") + ".value",
+          ),
+          "",
+        );
+        await click("[data-panel-close]");
+        await navigate(trip + "/settlements");
+        await click(
+          'a[data-panel="modal"][href="' + trip + '/settlements/new"]',
+        );
+        await wait(find("[data-panel-body] form[data-settlement-form]"));
+        await click("[data-panel-close]");
+        await navigate(trip + "/settings");
+        const archive = 'form[action="' + trip + '/archive"]';
+        await evaluate(find(archive) + ".closest('details').open=true");
+        await click(archive + " button");
+        const restore = 'form[action="' + trip + '/restore"]';
+        await wait(find(restore));
+        await evaluate(find(restore) + ".closest('details').open=true");
+        await click(restore + " button");
+        await wait(find(archive));
+        await call("Emulation.setDeviceMetricsOverride", {
+          width: 360,
+          height: 820,
+          deviceScaleFactor: 1,
+          mobile: true,
+        });
+        for (const width of [360, 430, 768, 1280, 1440]) {
+          await call("Emulation.setDeviceMetricsOverride", {
+            width,
+            height: 820,
+            deviceScaleFactor: 1,
+            mobile: width < 768,
+          });
+          await navigate(list);
+          assert.ok(
+            await evaluate(
+              "document.documentElement.scrollWidth <= innerWidth",
+            ),
+            width + "px project list",
+          );
+          await navigate(trip + "/settings");
+          assert.ok(
+            await evaluate(
+              "document.documentElement.scrollWidth <= innerWidth",
+            ),
+            width + "px project settings",
+          );
+        }
+        await call("Emulation.setDeviceMetricsOverride", {
+          width: 360,
+          height: 820,
+          deviceScaleFactor: 1,
+          mobile: true,
+        });
+        for (const [locale, label] of [
+          ["sl", "Projekti"],
+          ["en", "Projects"],
+          ["de", "Projekte"],
+        ]) {
+          await click(".app-topbar .language-picker summary");
+          await click(".app-topbar [name=locale][value=" + locale + "]");
+          await wait("document.documentElement.lang === " + quote(locale));
+          const menuLink = find('.mobile-more a[href="' + list + '"]');
+          assert.equal(await evaluate(menuLink + ".textContent.trim()"), label);
+        }
+        for (const theme of ["light", "dark"]) {
+          await evaluate("localStorage.setItem('splitly-theme-mode','system')");
+          await call("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-color-scheme", value: theme }],
+          });
+          await navigate(trip + "/expenses");
+          assert.equal(
+            await evaluate("document.documentElement.dataset.theme"),
+            theme,
+          );
+          assert.ok(
+            await evaluate(
+              "document.documentElement.scrollWidth <= innerWidth",
+            ),
+          );
+          await click(".mobile-more summary");
+          assert.ok(
+            await evaluate(
+              find('.mobile-more[open] a[href="' + list + '"]') +
+                ".getBoundingClientRect().width > 0",
+            ),
+          );
+        }
+      },
+    );
   },
 );
