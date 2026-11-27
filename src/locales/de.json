@@ -366,10 +366,10 @@
   "expenseDateInvalid": "Gib ein gültiges Datum im Format TT.MM.JJJJ ein.",
   "nextMonth": "Nächster Monat",
   "today": "Heute",
-  "settlementIntro": "Erfasse eine bereits geleistete Zahlung. Teilzahlungen sind m?glich.",
+  "settlementIntro": "Erfasse eine bereits geleistete Zahlung. Teilzahlungen sind möglich.",
   "fullSettlementAmount": "Voller Betrag",
   "remainingSettlementAmount": "Nach dieser Zahlung verbleiben",
-  "settlementChangeHistory": "?nderungsverlauf",
+  "settlementChangeHistory": "Änderungsverlauf",
   "voidedBalanceExplanation": "Diese stornierte Zahlung wirkt sich nicht mehr auf offene Salden aus.",
   "settlementRecorded": "Zahlung erfasst."
 }

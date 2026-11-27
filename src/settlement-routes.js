@@ -97,6 +97,9 @@ export function mountSettlements(
     try {
       const saved = settlements.save(ctx(req), group, id, req.body);
       req.session.notice = id ? "saved" : "settlementRecorded";
+      if (!id && req.get("X-Splitly-Panel") === "settlement-create") {
+        return res.status(204).end();
+      }
       return res.redirect(303, base(req) + "/settlements/" + saved);
     } catch (error) {
       if (

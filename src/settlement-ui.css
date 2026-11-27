@@ -2,8 +2,13 @@
   gap: 1rem;
 }
 .settlement-suggestions .transfer-cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   margin-top: 0;
+}
+.settlement-suggestions .transfer-card:only-child {
+  width: 100%;
+  max-width: 38rem;
+  justify-self: center;
 }
 .settlement-suggestions .transfer-card {
   padding: 0.75rem;

@@ -131,14 +131,14 @@
   <div class="row expense-actions">
     <% if (!payment.reversed_at) { %>
       <a class="button primary" data-panel-link href="<%= root %>/<%= payment.id %>/edit"><%= t('editSettlement') %></a>
-    <% } %>
     <details class="expense-more">
       <summary aria-label="<%= t('actions') %>"><span aria-hidden="true">&#8943;</span></summary>
       <div>
         <a href="<%= root %>/<%= payment.id %>/history" data-settlement-history><%= t('settlementChangeHistory') %></a>
-        <% if (!payment.reversed_at) { %><a class="danger" data-panel-link href="<%= root %>/<%= payment.id %>/reverse"><%= t('reverseSettlement') %></a><% } %>
+        <a class="danger" data-panel-link href="<%= root %>/<%= payment.id %>/reverse"><%= t('reverseSettlement') %></a>
       </div>
     </details>
+    <% } %>
     <a class="expense-back" href="<%= root %>"><%= t('settlements') %></a>
   </div>
   <section class="panel">

@@ -55,6 +55,13 @@ window.splitlyDismissOnBackdrop = function (dialog, close) {
   });
 };
 
+if (document.querySelector("[data-settlement-recorded]")) {
+  const action = document.querySelector(
+    '.app-page-heading [data-panel="modal"][href$="/settlements/new"]',
+  );
+  (action || document.querySelector("#main"))?.focus({ preventScroll: true });
+}
+
 const panel = document.querySelector("[data-remote-panel]");
 if (panel?.showModal) {
   const body = panel.querySelector("[data-panel-body]");
@@ -96,7 +103,7 @@ if (panel?.showModal) {
     panel.scrollTop = 0;
     body.scrollTop = 0;
     body.dispatchEvent(new CustomEvent("splitly:panel", { bubbles: true }));
-    const alert = body.querySelector("[role=alert], [role=status]");
+    const alert = body.querySelector("[role=alert]");
     if (alert) alert.tabIndex = -1;
     (
       alert ||
@@ -176,7 +183,21 @@ if (panel?.showModal) {
     const submitter = event.submitter;
     if (submitter) submitter.disabled = true;
     try {
-      const response = await fetch(form.action, { method: "POST", body: data });
+      const settlementCreate =
+        panel.dataset.variant === "modal" &&
+        new URL(form.action).pathname.endsWith("/settlements");
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: data,
+        headers: settlementCreate
+          ? { "X-Splitly-Panel": "settlement-create" }
+          : undefined,
+      });
+      if (settlementCreate && response.status === 204) {
+        changed = true;
+        panel.close();
+        return;
+      }
       if (response.redirected && response.ok) {
         changed = true;
         if (
@@ -211,8 +232,8 @@ if (panel?.showModal) {
   panel.addEventListener("close", () => {
     request?.abort();
     body.replaceChildren();
+    opener?.focus({ preventScroll: true });
     if (changed) location.reload();
-    else opener?.focus();
   });
 }
 
