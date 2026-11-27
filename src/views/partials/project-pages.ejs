@@ -13,12 +13,13 @@
     </nav>
     <% if (admin) { %><a class="button primary" href="<%= projectListRoot %>/new"><%= t('newProject') %></a><% } %>
   </div>
-  <form method="get" action="<%= projectListRoot %>" class="row project-toolbar">
+  <form method="get" action="<%= projectListRoot %>" class="row project-toolbar project-period-toolbar">
     <input type="hidden" name="status" value="<%= archived ? 'archived' : 'active' %>">
     <label><%= t('reportPeriod') %><select name="preset">
       <% for (const key of ['thisMonth','previousMonth','last12Months']) { %><option value="<%= key %>" <%= pagePeriod.preset === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
-    </select></label><button><%= t('filter') %></button>
-    <span class="hint"><%= dateLabel.formatRange(new Date(pagePeriod.from+'T00:00:00Z'),new Date(pagePeriod.to+'T00:00:00Z')) %></span>
+    </select></label>
+    <button type="submit"><%= t('filter') %></button>
+    <span class="hint project-period-range"><%= dateLabel.formatRange(new Date(pagePeriod.from+'T00:00:00Z'),new Date(pagePeriod.to+'T00:00:00Z')) %></span>
   </form>
   <%- include('project-cards',{items:projectList, scopedParams}) %>
 <% } else if (screen === 'projectShared') { %>
@@ -42,7 +43,7 @@
       <% } %>
     </div>
     <section class="panel stack">
-      <div class="row spread"><h2><%= t('recentPeriodExpenses') %></h2><a href="<%= projectRoot %>/expenses?from=<%= pagePeriod.from %>&amp;to=<%= pagePeriod.to %>"><%= t('expenses') %></a></div>
+      <div class="row spread"><h2><%= t('recentPeriodExpenses') %></h2><a class="button" href="<%= projectRoot %>/expenses"><%= t('allExpenses') %></a></div>
       <% if (!recent.length) { %><p class="hint"><%= t('noExpenses') %></p><% } %>
       <ul class="expense-list"><% for (const item of recent) { %><li class="row spread">
         <a data-panel="drawer" href="<%= groupRoot %>/expenses/<%= item.id %>"><%= item.title %></a>
@@ -57,6 +58,7 @@
    const checked = fields ? [values.members].flat().map(String) : selected.map(String);
 %>
   <section class="panel stack project-settings">
+    <% if (!creating) { %><h2><%= t('projectSettings') %></h2><% } %>
     <% if (admin) { %>
       <form method="post" action="<%= creating ? projectListRoot : projectRoot+'/settings' %>" class="stack">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -71,13 +73,18 @@
             <% } %>
           </div>
         </fieldset>
-        <label><%= t('projectSpendingOption') %><select name="spending">
-          <option value="1"><%= t('projectEnabled') %></option><option value="0" <%= String(values.spending ?? current?.include_in_group_spending ?? '1') === '0' ? 'selected' : '' %>><%= t('projectDisabled') %></option>
-        </select></label>
-        <label><%= t('projectSettlementOption') %><select name="settlements">
-          <option value="1"><%= t('sharedProjectPool') %></option><option value="0" <%= String(values.settlements ?? current?.include_in_group_settlements ?? '1') === '0' ? 'selected' : '' %>><%= t('separateProjectPool') %></option>
-        </select></label>
-        <p class="hint"><%= t('projectOptionsHelp') %></p>
+        <div class="project-setting">
+          <label><%= t('projectSpendingOption') %><select name="spending" aria-describedby="project-spending-help">
+            <option value="1"><%= t('projectEnabled') %></option><option value="0" <%= String(values.spending ?? current?.include_in_group_spending ?? '1') === '0' ? 'selected' : '' %>><%= t('projectDisabled') %></option>
+          </select></label>
+          <p id="project-spending-help" class="hint"><%= t('projectSpendingHelp') %></p>
+        </div>
+        <div class="project-setting">
+          <label><%= t('projectSettlementOption') %><select name="settlements" aria-describedby="project-settlement-help">
+            <option value="1"><%= t('projectWithGroup') %></option><option value="0" <%= String(values.settlements ?? current?.include_in_group_settlements ?? '1') === '0' ? 'selected' : '' %>><%= t('projectSeparate') %></option>
+          </select></label>
+          <p id="project-settlement-help" class="hint"><%= t('projectSettlementHelp') %></p>
+        </div>
         <% if (creating) { %><div><button class="primary"><%= t('newProject') %></button></div>
         <% } else { %><details><summary class="button"><%= t('save') %></summary>
           <p><%= t('projectConfirmSettings') %></p><button class="primary"><%= t('save') %></button>
@@ -86,19 +93,36 @@
     <% } else { %>
       <dl class="record-meta">
         <div><dt><%= t('projectSpendingOption') %></dt><dd><%= t(current.include_in_group_spending ? 'projectEnabled' : 'projectDisabled') %></dd></div>
-        <div><dt><%= t('projectSettlementOption') %></dt><dd><%= t(current.include_in_group_settlements ? 'sharedProjectPool' : 'separateProjectPool') %></dd></div>
+        <div><dt><%= t('projectSettlementOption') %></dt><dd><%= t(current.include_in_group_settlements ? 'projectWithGroup' : 'projectSeparate') %></dd></div>
       </dl>
       <p><%= t('members') %> &middot; <%= projectMembers.filter(m=>selected.includes(m.id)).map(m=>m.name).join(', ') %></p>
     <% } %>
   </section>
-  <% if (admin && !creating) { const action=current.archived_at ? 'restore' : 'archive'; %>
-    <details class="panel stack project-settings">
-      <summary><%= t(current.archived_at ? 'restoreProject' : 'archiveProject') %></summary>
-      <form method="post" action="<%= projectRoot + '/' + action %>" class="stack">
-        <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <p><%= t('projectArchiveHelp') %></p>
-        <div><button name="confirm" value="yes"><%= t(current.archived_at ? 'restoreProject' : 'archiveProject') %></button></div>
-      </form>
-    </details>
+  <% if (admin && !creating) {
+    const archived = Boolean(current.archived_at);
+    const action = archived ? 'restore' : 'archive';
+    const actionLabel = t(archived ? 'restoreProject' : 'archiveProject');
+    const help = t(archived ? 'projectRestoreHelp' : 'projectArchiveHelp');
+  %>
+    <section class="panel stack project-settings project-lifecycle">
+      <h2><%= t('projectArchiveHeading') %></h2>
+      <p class="hint"><%= help %></p>
+      <details data-project-confirm-fallback>
+        <summary class="button"><%= actionLabel %></summary>
+        <form method="post" action="<%= projectRoot + '/' + action %>" class="stack" data-project-confirm-form>
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <p><%= help %></p>
+          <div class="row">
+            <button type="button" data-project-confirm-cancel hidden><%= t('cancel') %></button>
+            <button class="<%= archived ? 'primary' : 'danger' %>" name="confirm" value="yes"><%= actionLabel %></button>
+          </div>
+        </form>
+      </details>
+      <button type="button" data-project-confirm-open aria-haspopup="dialog" hidden><%= actionLabel %></button>
+    </section>
+    <dialog class="remote-panel" data-variant="modal" data-project-confirm-dialog aria-labelledby="project-confirm-title">
+      <header class="remote-heading"><h2 id="project-confirm-title"><%= actionLabel %></h2></header>
+      <div data-panel-body></div>
+    </dialog>
   <% } %>
 <% } %>

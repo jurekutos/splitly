@@ -708,12 +708,24 @@ test(
         await click("[data-panel-close]");
         await navigate(trip + "/settings");
         const archive = 'form[action="' + trip + '/archive"]';
-        await evaluate(find(archive) + ".closest('details').open=true");
-        await click(archive + " button");
+        await click("[data-project-confirm-open]");
+        await wait(find("[data-project-confirm-dialog][open]"));
+        await click("[data-project-confirm-cancel]");
+        await wait(
+          "!document.querySelector('[data-project-confirm-dialog][open]')",
+        );
+        await wait(
+          "document.activeElement.matches('[data-project-confirm-open]')",
+        );
+        await click("[data-project-confirm-open]");
+        await click(archive + " button[name=confirm]");
         const restore = 'form[action="' + trip + '/restore"]';
         await wait(find(restore));
-        await evaluate(find(restore) + ".closest('details').open=true");
-        await click(restore + " button");
+        await navigate(list + "?status=archived");
+        await wait(find('.project-card a[href^="' + trip + '"]'));
+        await navigate(trip + "/settings");
+        await click("[data-project-confirm-open]");
+        await click(restore + " button[name=confirm]");
         await wait(find(archive));
         await call("Emulation.setDeviceMetricsOverride", {
           width: 360,
@@ -750,9 +762,9 @@ test(
           mobile: true,
         });
         for (const [locale, label] of [
-          ["sl", "Projekti"],
-          ["en", "Projects"],
-          ["de", "Projekte"],
+          ["sl", "Podskupine"],
+          ["en", "Subgroups"],
+          ["de", "Untergruppen"],
         ]) {
           await click(".app-topbar .language-picker summary");
           await click(".app-topbar [name=locale][value=" + locale + "]");

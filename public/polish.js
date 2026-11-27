@@ -77,3 +77,21 @@ for (const copy of document.querySelectorAll("[data-invite-copy]")) {
     }
   });
 }
+
+const projectDialog = document.querySelector("[data-project-confirm-dialog]");
+const projectTrigger = document.querySelector("[data-project-confirm-open]");
+const projectForm = document.querySelector("[data-project-confirm-form]");
+if (projectDialog?.showModal && projectTrigger && projectForm) {
+  projectForm.closest("[data-project-confirm-fallback]").hidden = true;
+  projectDialog.querySelector("[data-panel-body]").append(projectForm);
+  const cancel = projectForm.querySelector("[data-project-confirm-cancel]");
+  cancel.hidden = false;
+  projectTrigger.hidden = false;
+  projectTrigger.addEventListener("click", () => {
+    projectDialog.showModal();
+    cancel.focus();
+  });
+  cancel.addEventListener("click", () => projectDialog.close());
+  window.splitlyDismissOnBackdrop(projectDialog, () => projectDialog.close());
+  projectDialog.addEventListener("close", () => projectTrigger.focus());
+}

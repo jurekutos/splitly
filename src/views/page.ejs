@@ -82,7 +82,7 @@
             <% for (const [key,path] of [['overview',''],['expenses','/expenses'],['settlements','/settlements'],['settings','/settings']]) {
                  if (!projectAccess && key !== 'settings') continue;
                  const active = key === 'overview' ? screen === 'projectHome' : key === 'settings' ? screen === 'projectSettings' : key === 'expenses' ? screen === 'expenses' : screen.startsWith('settlement') || screen === 'projectShared';
-            %><a href="<%= projectRoot+path %>" <%= active ? 'aria-current=page' : '' %>><%= t(key) %></a><% } %>
+            %><a href="<%= projectRoot+path %>" <%= active ? 'aria-current=page' : '' %>><%= t(key === 'settings' ? 'projectSettings' : key) %></a><% } %>
           </nav>
         <% } %>
         <div data-page-content>
