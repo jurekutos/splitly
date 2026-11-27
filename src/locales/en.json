@@ -371,5 +371,19 @@
   "remainingSettlementAmount": "Remaining on this transfer",
   "settlementChangeHistory": "Change history",
   "voidedBalanceExplanation": "This voided payment no longer affects outstanding balances.",
-  "settlementRecorded": "Payment recorded."
+  "settlementRecorded": "Payment recorded.",
+  "statisticsYear": "This year",
+  "statisticsMemberScope": "Member includes expenses they paid or were allocated a share of.",
+  "statisticsExportScope": "Export includes all group records for the selected dates. Category and people filters apply only to this report.",
+  "statisticsMethod": "How the monthly average is calculated",
+  "statisticsTopCategories": "Top categories",
+  "statisticsCategoryCalendar": "Compares with the preceding calendar period. Both windows use full calendar months or years.",
+  "statisticsCurrent": "Current period",
+  "statisticsPrevious": "Previous period",
+  "statisticsNoBaseline": "No percentage comparison available",
+  "statisticsViewPaid": "View expenses paid",
+  "statisticsViewAllocated": "View expenses with an allocated share",
+  "statisticsActualScope": "All periods, after recorded settlements. Analytics filters do not affect this balance.",
+  "statisticsNewSpending": "New spending",
+  "statisticsChange": "Change"
 }

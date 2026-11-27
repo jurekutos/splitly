@@ -11,7 +11,28 @@ for (const filter of document.querySelectorAll("[data-statistics-filters]")) {
       });
     }
   };
-  preset.addEventListener("change", update);
+  let submitting = false;
+  const apply = () => {
+    if (submitting || !filter.checkValidity()) return;
+    filter.requestSubmit();
+  };
+  filter.addEventListener("change", ({ target }) => {
+    if (target.form !== filter || !target.name) return;
+    if (target === preset) {
+      update();
+      if (preset.value === "custom" && !filter.elements.from.value)
+        window.splitlyDatePicker.control(filter.elements.from).focus();
+    }
+    apply();
+  });
+  filter.addEventListener("submit", (event) => {
+    if (submitting) event.preventDefault();
+    else submitting = true;
+  });
+  window.addEventListener("pageshow", () => {
+    submitting = false;
+    update();
+  });
   update();
 }
 
@@ -49,6 +70,7 @@ function renderCharts() {
       maxBarThickness: 42,
       pointRadius: config.labels.length > 20 ? 0 : 3,
       pointHoverRadius: 5,
+      pointHitRadius: 9,
     }));
     const canvas = root.querySelector("canvas");
     const horizontal = config.horizontal;
@@ -57,6 +79,8 @@ function renderCharts() {
       "category-chart-long",
       horizontal && config.labels.length > 8,
     );
+    if (horizontal)
+      root.style.setProperty("--chart-rows", config.labels.length);
     window.Chart.getChart(canvas)?.destroy();
     const categories = {
       ticks: {
@@ -82,6 +106,16 @@ function renderCharts() {
       grid: { color: color("--chart-grid") },
       border: { display: false },
     };
+    const linkAt = (event, chart) => {
+      if (!config.links) return null;
+      const [point] = chart.getElementsAtEventForMode(
+        event,
+        "nearest",
+        { intersect: true },
+        false,
+      );
+      return point && config.links[point.datasetIndex]?.[point.index];
+    };
     const chart = new window.Chart(canvas, {
       type: config.type,
       data: { labels: config.labels, datasets },
@@ -89,6 +123,14 @@ function renderCharts() {
         color: color("--text"),
         font: { family: "Inter, system-ui, sans-serif", size: 13 },
         responsive: true,
+        onHover: (event, _active, chart) => {
+          if (config.links)
+            canvas.style.cursor = linkAt(event, chart) ? "pointer" : "";
+        },
+        onClick: (event, _active, chart) => {
+          const href = linkAt(event, chart);
+          if (href) location.assign(href);
+        },
         maintainAspectRatio: false,
         animation: false,
         indexAxis: horizontal ? "y" : "x",
@@ -114,7 +156,9 @@ function renderCharts() {
             bodyColor: "#eef4ff",
             callbacks: {
               title: (items) =>
-                config.points?.[items[0].dataIndex]?.detail ?? items[0].label,
+                config.points?.[items[0].dataIndex]?.detail ??
+                config.details?.[items[0].dataIndex] ??
+                items[0].label,
               afterLabel: ({ dataIndex }) =>
                 config.points
                   ? config.countLabel +

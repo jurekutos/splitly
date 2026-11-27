@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dashboardSpendingChart } from "../src/report-periods.js";
+import {
+  dashboardSpendingChart,
+  precedingRange,
+} from "../src/report-periods.js";
 
 const rows = [
   { date: "2025-12-29", amount: 12001n, count: 2 },
@@ -52,5 +55,24 @@ test("short custom and twelve-month charts include empty days or months", () => 
     monthly.points
       .slice(0, -2)
       .every(({ amount, count }) => amount === 0n && count === 0),
+  );
+});
+
+test("statistics category comparison follows the selected calendar window or the preceding inclusive range", () => {
+  for (const [preset, from, to, previousFrom, previousTo] of [
+    ["thisMonth", "2026-01-01", "2026-01-31", "2025-12-01", "2025-12-31"],
+    ["previousMonth", "2024-03-01", "2024-03-31", "2024-02-01", "2024-02-29"],
+    ["last12Months", "2025-05-01", "2026-04-30", "2024-05-01", "2025-04-30"],
+    ["year", "2024-01-01", "2024-12-31", "2023-01-01", "2023-12-31"],
+    ["custom", "2026-01-01", "2026-01-04", "2025-12-28", "2025-12-31"],
+  ]) {
+    assert.deepEqual(precedingRange({ preset, from, to }), {
+      from: previousFrom,
+      to: previousTo,
+    });
+  }
+  assert.equal(
+    precedingRange({ preset: "year", from: "1000-01-01", to: "1000-12-31" }),
+    null,
   );
 });

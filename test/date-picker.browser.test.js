@@ -29,7 +29,7 @@ async function until(check, description) {
 }
 
 test(
-  "expense calendars bind and submit dates in all locales and filter one or both boundaries",
+  "calendar, expense and statistics workflows work in Chrome",
   {
     skip: !chrome && "Set CHROME_BIN to a Chrome or Chromium executable",
     timeout: 60000,
@@ -293,6 +293,231 @@ test(
     );
     await wait(
       "location.pathname==='/app/groups/1' && document.readyState==='complete'",
+    );
+    await context.test(
+      "statistics filters, drill-down and balance views work in Chrome",
+      async () => {
+        const statistics = "/app/groups/1/statistics";
+        const range = "preset=custom&from=2026-10-01&to=2026-11-30";
+        const filter = "[data-statistics-filters]";
+        const ready = (params) =>
+          wait(
+            "document.readyState==='complete'&&" +
+              params
+                .map(
+                  ([key, value]) =>
+                    "new URLSearchParams(location.search).get(" +
+                    quote(key) +
+                    ")===" +
+                    quote(value),
+                )
+                .join("&&"),
+          );
+        const chartData = () =>
+          evaluate(
+            "JSON.parse(document.querySelector('[data-money-chart]').dataset.moneyChart)",
+          );
+        await navigate(statistics);
+        await select(filter + " [name=preset]", "last12Months");
+        await ready([["preset", "last12Months"]]);
+        await select(filter + " [name=preset]", "custom");
+        const before = requests.length;
+        await pick("statistics-from", "2026-10-01");
+        assert.equal(requests.length, before);
+        await pick("statistics-to", "2026-11-30");
+        await ready([
+          ["preset", "custom"],
+          ["from", "2026-10-01"],
+          ["to", "2026-11-30"],
+        ]);
+        assert.equal(await visible("statistics-from"), "01. 10. 2026");
+        assert.equal(await visible("statistics-to"), "30. 11. 2026");
+        assert.deepEqual(
+          await evaluate(
+            "Array.from(document.querySelectorAll('.statistics-kpis .kpi > strong'),e=>e.textContent).slice(0,3).map(s=>s.replace(/\\s/g,''))",
+          ),
+          ["80,00€", "40,00€", "4"],
+        );
+        assert.equal(
+          (await chartData()).series[0].values.reduce(
+            (sum, v) => sum + Number(v),
+            0,
+          ),
+          80,
+        );
+        await select(filter + " [name=member]", "2");
+        await ready([["member", "2"]]);
+        await select(filter + " [name=payer]", "1");
+        await ready([
+          ["member", "2"],
+          ["payer", "1"],
+        ]);
+        await select(filter + " [name=participant]", "2");
+        await ready([
+          ["member", "2"],
+          ["payer", "1"],
+          ["participant", "2"],
+        ]);
+        await click(".tabs a[href*='tab=categories']");
+        await ready([
+          ["tab", "categories"],
+          ["member", "2"],
+          ["payer", "1"],
+          ["participant", "2"],
+        ]);
+        await click(".analytics-category-head a[href*='category=groceries']");
+        await wait(
+          "location.pathname===" +
+            quote(root) +
+            " && new URLSearchParams(location.search).get('category')==='groceries' && document.readyState==='complete'",
+        );
+        assert.deepEqual(await rows(), ["Market Nov", "Market Oct"]);
+        await navigate(statistics + "?" + range + "&tab=people");
+        assert.equal((await chartData()).series.length, 2);
+        const personLinks = await evaluate(
+          "Array.from(document.querySelectorAll('.report-table td a'),a=>a.href)",
+        );
+        assert.ok(personLinks.some((url) => url.includes("payer=1")));
+        assert.ok(personLinks.some((url) => url.includes("participant=2")));
+
+        await navigate(statistics + "?" + range + "&tab=trends");
+        await wait(
+          "window.Chart && !!Chart.getChart(document.querySelector('[data-money-chart] canvas'))",
+        );
+        assert.equal((await chartData()).type, "bar");
+        assert.equal(
+          await evaluate(
+            "document.querySelectorAll('.analytics-comparison').length",
+          ),
+          2,
+        );
+        const [x, y] = await evaluate(
+          "(()=>{const e=document.querySelector('[data-money-chart] canvas');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();const c=Chart.getChart(e);const i=c.data.datasets[0].data.findIndex(v=>v>0);const p=c.getDatasetMeta(0).data[i].getCenterPoint();return [r.left+p.x,r.top+p.y]})()",
+        );
+        await call("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          button: "left",
+          clickCount: 1,
+          x,
+          y,
+        });
+        await call("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          button: "left",
+          clickCount: 1,
+          x,
+          y,
+        });
+        await wait(
+          "location.pathname===" +
+            quote(root) +
+            " && new URLSearchParams(location.search).get('from')==='2026-10-01' && document.readyState==='complete'",
+        );
+        assert.deepEqual(await rows(), ["Market Oct"]);
+
+        db.exec(
+          "INSERT INTO settlements (group_id,currency,sender_membership_id,recipient_membership_id,amount_minor,date,note,created_by,updated_by,created_at,updated_at,submission_key) VALUES (1,'EUR',2,1,500,'2026-11-18','Browser payment',1,1,1,1,'00000000-0000-4000-8000-000000000001')",
+        );
+        await navigate(
+          statistics + "?" + range + "&tab=settlements&category=dining",
+        );
+        assert.equal(
+          await evaluate(
+            "document.querySelector('.analytics-delta').textContent.replace(/\\s/g,'')",
+          ),
+          "35,00€",
+        );
+        assert.equal(
+          await evaluate(
+            "document.querySelector('#payment-history time').textContent",
+          ),
+          "18. 11. 2026",
+        );
+        await click("#payment-history a[data-panel=drawer]");
+        await wait(find("[data-panel-body] #settlement-history"));
+        assert.equal(
+          await evaluate(
+            "document.querySelector('[data-remote-panel]').dataset.variant",
+          ),
+          "drawer",
+        );
+        await click("[data-panel-close]");
+
+        await navigate(statistics + "?" + range + "&member=1&tab=categories");
+        await click(".filter-caption a");
+        await ready([
+          ["tab", "categories"],
+          ["member", null],
+        ]);
+        for (const [locale, heading] of [
+          ["en", "Top categories"],
+          ["de", "Größte Kategorien"],
+          ["sl", "Največje kategorije"],
+        ]) {
+          await click(".app-topbar .language-picker summary");
+          await click(".app-topbar [name=locale][value=" + locale + "]");
+          await wait(
+            "document.documentElement.lang===" +
+              quote(locale) +
+              "&&document.readyState==='complete'",
+          );
+          await navigate(statistics + "?" + range);
+          assert.ok(
+            await evaluate(
+              "document.querySelector('.analytics-grid').textContent.includes(" +
+                quote(heading) +
+                ")",
+            ),
+          );
+        }
+
+        await call("Emulation.setDeviceMetricsOverride", {
+          width: 390,
+          height: 800,
+          deviceScaleFactor: 1,
+          mobile: true,
+        });
+        await call("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: "dark" }],
+        });
+        await evaluate("localStorage.setItem('splitly-theme-mode','system')");
+        for (const tab of [
+          "overview",
+          "categories",
+          "people",
+          "trends",
+          "settlements",
+        ]) {
+          await navigate(statistics + "?" + range + "&tab=" + tab);
+          assert.equal(
+            await evaluate("document.documentElement.dataset.theme"),
+            "dark",
+          );
+          assert.ok(
+            await evaluate("document.documentElement.scrollWidth<=innerWidth"),
+            tab + " fits mobile viewport",
+          );
+        }
+        await wait(find("#payment-history a[data-panel=drawer]"));
+        await click("#payment-history a[data-panel=drawer]");
+        await wait(find("[data-panel-body] #settlement-history"));
+        assert.equal(
+          await evaluate(
+            "Math.round(document.querySelector('[data-remote-panel]').getBoundingClientRect().width)",
+          ),
+          390,
+        );
+        await evaluate("localStorage.removeItem('splitly-theme-mode')");
+        await call("Emulation.setDeviceMetricsOverride", {
+          width: 1440,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await call("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+        });
+      },
     );
     await navigate(root);
 

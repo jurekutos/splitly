@@ -371,5 +371,19 @@
   "remainingSettlementAmount": "Po poravnavi ostane",
   "settlementChangeHistory": "Zgodovina sprememb",
   "voidedBalanceExplanation": "Razveljavljeno plačilo ne vpliva več na odprto stanje.",
-  "settlementRecorded": "Poravnava je bila zabeležena."
+  "settlementRecorded": "Poravnava je bila zabeležena.",
+  "statisticsYear": "Letos",
+  "statisticsMemberScope": "Filter za člana vključi stroške, ki jih je član plačal ali pri katerih ima dodeljen delež.",
+  "statisticsExportScope": "Izvoz zajema vse zapise skupine za izbrane datume. Filtri kategorije in oseb veljajo le za to poročilo.",
+  "statisticsMethod": "Kako se izračuna mesečno povprečje",
+  "statisticsTopCategories": "Največje kategorije",
+  "statisticsCategoryCalendar": "Primerjava s predhodnim koledarskim obdobjem. Obe obdobji zajemata cele mesece ali leta.",
+  "statisticsCurrent": "Trenutno obdobje",
+  "statisticsPrevious": "Prejšnje obdobje",
+  "statisticsNoBaseline": "Odstotna primerjava ni na voljo",
+  "statisticsViewPaid": "Prikaži plačane stroške",
+  "statisticsViewAllocated": "Prikaži stroške z dodeljenim deležem",
+  "statisticsActualScope": "Vsa obdobja, po zabeleženih poravnavah. Filtri statistike ne vplivajo na to stanje.",
+  "statisticsNewSpending": "Nova poraba",
+  "statisticsChange": "Sprememba"
 }

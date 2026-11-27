@@ -227,3 +227,129 @@ test("expense sorting, independent statistics filters and all export formats use
     .expect("Content-Type", /spreadsheetml/);
   assert.equal(workbook.body.subarray(0, 4).toString("hex"), "504b0304");
 });
+
+test("statistics comparisons, member drill-down and independent balances share authoritative records", async (t) => {
+  const { ana, vid, other } = await fixture(t);
+  const expense = root + "/expenses";
+  const newExpense = expense + "/new";
+  for (const fields of [
+    {
+      title: "Paid by Ana",
+      date: "2025-12-29",
+      amount: "100",
+      method: "exact",
+      share_1: "30",
+      share_2: "70",
+    },
+    {
+      title: "Vid only",
+      date: "2026-01-02",
+      amount: "50",
+      payer: "2",
+      participants: ["2"],
+    },
+    {
+      title: "Ana involved",
+      date: "2026-01-05",
+      amount: "120",
+      payer: "2",
+      method: "exact",
+      share_1: "20",
+      share_2: "100",
+    },
+    {
+      title: "New housing",
+      date: "2026-01-06",
+      category: "housing",
+      amount: "40",
+      participants: ["2"],
+    },
+  ])
+    await post(ana, expense, newExpense, expenseFields(fields));
+
+  const range = "preset=custom&from=2026-01-01&to=2026-01-31";
+  const yearly = await ana
+    .get(root + "/statistics?preset=year&year=2026&tab=categories")
+    .expect(200);
+  assert.match(yearly.text, /100,00/);
+  const categories = await ana
+    .get(root + "/statistics?" + range + "&tab=categories")
+    .expect(200);
+  assert.match(categories.text, /170,00/);
+  assert.match(categories.text, /100,00/);
+  assert.match(categories.text, /70,00/);
+  assert.doesNotMatch(categories.text, /Infinity|NaN/);
+
+  const combined = await ana
+    .get(
+      expense +
+        "?period=custom&from=2026-01-01&to=2026-01-31&category=groceries&member=1&payer=2&participant=1",
+    )
+    .expect(200);
+  assert.match(combined.text, /Ana involved/);
+  assert.doesNotMatch(combined.text, /Vid only|New housing|Paid by Ana/);
+  await ana.get(expense + "?member=3").expect(422);
+  await other.get(expense + "?member=1").expect(404);
+
+  const overview = await ana
+    .get(root + "/statistics?" + range + "&member=1")
+    .expect(200);
+  assert.match(overview.text, /120,00/);
+  assert.match(overview.text, /member=1/);
+  assert.doesNotMatch(overview.text, /Vid only/);
+  const members = await ana
+    .get(root + "/statistics?" + range + "&tab=people")
+    .expect(200);
+  assert.match(members.text, /20,00/);
+  assert.match(members.text, /170,00/);
+  assert.match(members.text, /190,00/);
+
+  const formUrl = root + "/settlements/new?from=2&to=1";
+  const form = await vid.get(formUrl).expect(200);
+  await post(vid, root + "/settlements", formUrl, {
+    from: "2",
+    to: "1",
+    date: "2026-01-06",
+    amount: "10",
+    note: "Partial",
+    submissionKey: hidden(form, "submissionKey"),
+  });
+  const actual = await ana
+    .get(root + "/statistics?" + range + "&tab=settlements")
+    .expect(200);
+  const filtered = await ana
+    .get(
+      root +
+        "/statistics?" +
+        range +
+        "&tab=settlements&category=dining&payer=1&participant=2&member=1",
+    )
+    .expect(200);
+  const balances = (html) =>
+    html
+      .match(
+        /<div class="analytics-grid">([\s\S]*?)<section class="panel analytics-panel" id="payment-history">/,
+      )?.[1]
+      ?.trim();
+  assert.ok(balances(actual.text));
+  assert.equal(balances(filtered.text), balances(actual.text));
+  assert.match(actual.text, /80,00/);
+  assert.match(filtered.text, /data-status="active"/);
+  await post(
+    ana,
+    root + "/settlements/1/reverse",
+    root + "/settlements/1/reverse",
+    { version: "1", confirm: "yes" },
+  );
+  const reversed = await ana
+    .get(root + "/statistics?" + range + "&tab=settlements")
+    .expect(200);
+  assert.match(reversed.text, /90,00/);
+  assert.match(reversed.text, /data-status="reversed"/);
+  const trends = await ana
+    .get(root + "/statistics?" + range + "&tab=trends")
+    .expect(200);
+  assert.match(trends.text, /210,00/);
+  assert.match(trends.text, /100,00/);
+  assert.match(trends.text, /90,00/);
+});

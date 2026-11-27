@@ -127,7 +127,7 @@ export function expenseService(db, groups) {
   }
 
   function filters(groupId, query) {
-    const { from, to, category, payer, participant, month } = query;
+    const { from, to, category, payer, participant, member, month } = query;
     const period = query.period ?? (from || to || month ? "custom" : "all");
     const sort = query.sort || "newest";
     const search =
@@ -141,13 +141,15 @@ export function expenseService(db, groups) {
       (month && (typeof month !== "string" || !validDate(month + "-01"))) ||
       (category && !categorySet.has(category)) ||
       (payer && !positiveId(payer)) ||
-      (participant && !positiveId(participant))
+      (participant && !positiveId(participant)) ||
+      (member && !positiveId(member))
     )
       throw new InputError("filterError");
     const memberIds = new Set(groups.allMembers(groupId).map(({ id }) => id));
     if (
       (payer && !memberIds.has(positiveId(payer))) ||
-      (participant && !memberIds.has(positiveId(participant)))
+      (participant && !memberIds.has(positiveId(participant))) ||
+      (member && !memberIds.has(positiveId(member)))
     ) {
       throw new InputError("filterError");
     }
@@ -189,6 +191,13 @@ export function expenseService(db, groups) {
       );
       args.push(positiveId(participant));
     }
+    if (member) {
+      where.push(
+        "(e.payer_membership_id = ? OR EXISTS (SELECT 1 FROM expense_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?))",
+      );
+      const id = positiveId(member);
+      args.push(id, id);
+    }
     return {
       where: where.join(" AND "),
       args,
@@ -200,6 +209,7 @@ export function expenseService(db, groups) {
         category,
         payer,
         participant,
+        member,
         month,
         q: search,
         sort,

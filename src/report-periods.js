@@ -51,6 +51,28 @@ export function reportPeriod(query) {
   return { ...range, preset, year: selectedYear };
 }
 
+export function precedingRange({ from, to, preset }) {
+  const [year, month] = from.split("-").map(Number);
+  let range;
+  if (preset === "thisMonth" || preset === "previousMonth") {
+    range = monthRange(year, month - 2);
+  } else if (preset === "last12Months") {
+    range = {
+      from: monthRange(year, month - 13).from,
+      to: monthRange(year, month - 2).to,
+    };
+  } else if (preset === "year") {
+    range = yearRange(year - 1);
+  } else {
+    const day = 86_400_000;
+    const start = Date.parse(from + "T00:00:00Z");
+    const end = Date.parse(to + "T00:00:00Z");
+    const iso = (time) => new Date(time).toISOString().slice(0, 10);
+    range = { from: iso(start - (end - start + day)), to: iso(start - day) };
+  }
+  return validDate(range.from) && validDate(range.to) ? range : null;
+}
+
 export function monthlyAverage(total, { from, to }) {
   const [firstYear, firstMonth, firstDay] = from.split("-").map(Number);
   const [lastYear, lastMonth, lastDay] = to.split("-").map(Number);

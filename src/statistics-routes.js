@@ -10,13 +10,15 @@ export function mountStatistics(
   function page(req, res, query, error = null, status = 200) {
     const tabs = ["overview", "categories", "people", "trends", "settlements"];
     const tab = tabs.includes(req.query.tab) ? req.query.tab : "overview";
-    const { report, periodBalances } = transaction(
+    const { report, periodBalances, outstanding } = transaction(
       db,
       () => {
         groups.requireGroup(req.user.id, req.group.id);
-        const report = statistics.report(req.group.id, query);
+        const report = statistics.report(req.group.id, query, tab);
         return {
           report,
+          outstanding:
+            tab === "settlements" ? ledger.overview(req.group.id) : null,
           periodBalances:
             tab === "settlements"
               ? ledger.periodBalances(req.group.id, report.period)
@@ -46,6 +48,7 @@ export function mountStatistics(
     return render(res.status(status), "statistics", "statistics", {
       report,
       periodBalances,
+      outstanding,
       categories,
       filters,
       tabs,

@@ -1,6 +1,6 @@
 <%
   const accessiblePoints = typeof chartPoints !== 'undefined';
-  const horizontal = typeof chartKeys !== 'undefined';
+  const horizontal = typeof chartKeys !== 'undefined' || Boolean(locals.horizontalChart);
   const presentation = typeof aggregateDays !== 'undefined' && aggregateDays && labels.length >= 21 &&
     labels.every(label => /^\d{4}-\d{2}-\d{2}$/.test(label));
   const dateLabel = new Intl.DateTimeFormat(locale, { month:'short', day:'numeric', timeZone:'UTC' });
@@ -17,7 +17,7 @@
   const spec = { type: presentation ? 'bar' : chartType, horizontal, labels:chartLabels, series:chartSeries.map(({label,values})=>({
     label, values:values.map(amount=>decimalMoney(amount,currentGroup.currency))
   })), currency:currentGroup.currency, points:accessiblePoints ? chartPoints.map(({detail,count})=>({detail,count})) : null,
-    countLabel:accessiblePoints ? t('expenseCount') : null };
+    countLabel:accessiblePoints ? t('expenseCount') : null, links:locals.chartLinks || null, details:locals.chartDetails || null };
 %>
 <% if (presentation) { %><p class="chart-note"><%= t('sevenDayChart') %></p><% } %>
 <div class="money-chart <%= horizontal ? 'category-chart' : '' %>" hidden data-money-chart="<%= JSON.stringify(spec) %>">

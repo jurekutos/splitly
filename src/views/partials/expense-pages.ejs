@@ -7,7 +7,7 @@
   <% const filters = listing.values;
      const active = Object.entries(filters).filter(([key,value]) => value && (key !== 'sort' || value !== 'newest') && key !== 'period');
      const pageUrl = (patch) => root + '?' + new URLSearchParams(Object.fromEntries(Object.entries({...filters,...patch}).filter(([,value]) => value)));
-     const display = (key,value) => ['payer','participant'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : ['from','to'].includes(key) ? dateLabel(value) : value;
+     const display = (key,value) => ['payer','participant','member'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : ['from','to'].includes(key) ? dateLabel(value) : value;
   %>
   <form method="get" action="<%= root %>" class="filter-strip filter-box expense-filter" data-expense-filter data-date-range>
     <div class="expense-filter-toolbar">
@@ -18,7 +18,7 @@
         <% } %>
       </select></label>
       <div class="expense-filter-controls">
-        <%- include('filter-button',{controls:'expense-filters',activeCount:active.filter(([name]) => ['category','payer','participant','sort'].includes(name)).length}) %>
+        <%- include('filter-button',{controls:'expense-filters',activeCount:active.filter(([name]) => ['category','payer','participant','member','sort'].includes(name)).length}) %>
         <details class="expense-more">
           <summary aria-label="<%= t('actions') %>"><span aria-hidden="true">&#8943;</span></summary>
           <div><a href="<%= root %>/deleted"><%= t('deletedExpenses') %></a></div>
@@ -30,12 +30,12 @@
       <%- include('date-picker', {fieldId:'expense-filter-to', fieldName:'to', labelKey:'dateTo', value:filters.to || ''}) %>
       <% if (filters.month) { %><input type="hidden" name="month" value="<%= filters.month %>" data-legacy-month><% } %>
     </div>
-    <div id="expense-filters" class="expense-filter-extra" data-open-if-active="<%= active.some(([name]) => ['category','payer','participant','sort'].includes(name)) %>">
+    <div id="expense-filters" class="expense-filter-extra" data-open-if-active="<%= active.some(([name]) => ['category','payer','participant','member','sort'].includes(name)) %>">
       <div class="form-columns">
         <label><%= t('category') %><select name="category"><option value=""><%= t('all') %></option>
           <% for (const code of categories) { %><option value="<%= code %>" <%= filters.category === code ? 'selected' : '' %>><%= t(code) %></option><% } %>
         </select></label>
-        <% for (const field of ['payer','participant']) { %>
+        <% for (const field of ['payer','participant','member']) { %>
           <label><%= t(field) %><select name="<%= field %>"><option value=""><%= t('all') %></option>
           <% for (const member of members) { %><option value="<%= member.id %>" <%= filters[field] === String(member.id) ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · '+t('formerMember') : '' %></option><% } %></select></label>
         <% } %>

@@ -1,0 +1,27 @@
+<% if (!rows.length) { %><p class="hint"><%= t('noExpenses') %></p><% } %>
+<ul class="expense-list analytics-categories">
+  <% for (const {code,current,previous} of rows) {
+    const share = report.total ? percentage(current,report.total) : 0;
+    const delta = current-previous;
+  %>
+    <li>
+      <div class="analytics-category-head">
+        <span class="category-icon"><%- include('icon',{name:code}) %></span>
+        <% if (current > 0n) { %><a href="<%= expenseUrl(report.period,{category:code}) %>"><%= t(code) %></a>
+        <% } else { %><strong><%= t(code) %></strong><% } %>
+        <strong><%= amount(current) %></strong><span class="hint"><%= percent.format(share) %></span>
+      </div>
+      <meter min="0" max="1" value="<%= share %>" aria-label="<%= t(code) %> &middot; <%= percent.format(share) %>"></meter>
+      <% if (comparison) { %>
+        <% if (!report.categoryPeriod) { %><p class="hint"><%= t('statisticsNoBaseline') %></p>
+        <% } else { %>
+          <dl class="analytics-category-comparison">
+            <div><dt><%= t('statisticsPrevious') %></dt><dd><%= amount(previous) %></dd></div>
+            <div><dt><%= t('statisticsChange') %></dt><dd><%= signedAmount(delta) %>
+              <span class="hint"><%= previous ? changePercent.format(percentage(delta,previous)) : t(current ? 'statisticsNewSpending' : 'statisticsNoBaseline') %></span></dd></div>
+          </dl>
+        <% } %>
+      <% } %>
+    </li>
+  <% } %>
+</ul>

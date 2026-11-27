@@ -1,6 +1,8 @@
 import { InputError, positiveId } from "./audit.js";
 import {
+  dashboardSpendingChart,
   monthRange,
+  precedingRange,
   monthlyAverage,
   reportPeriod,
   timeBuckets,
@@ -26,7 +28,7 @@ export function statisticsService(db, groups, ledger, categories) {
     db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id
     FROM expenses e WHERE ${expenseFilter} ORDER BY e.date, e.id`);
   const comparisonRows = db.prepare(
-    `SELECT e.amount_minor FROM expenses e WHERE ${expenseFilter}`,
+    `SELECT e.amount_minor, e.category_code FROM expenses e WHERE ${expenseFilter}`,
   );
   const allocationRows =
     db.prepare(`SELECT a.membership_id, a.amount_minor FROM expenses e
@@ -38,6 +40,7 @@ export function statisticsService(db, groups, ledger, categories) {
     ORDER BY date DESC, id DESC LIMIT $limit OFFSET $offset`);
 
   function totalFor(criteria, range) {
+    if (!range || range.from < "1000-01-01") return null;
     let total = 0n;
     for (const { amount_minor } of comparisonRows.iterate({
       ...criteria,
@@ -63,25 +66,7 @@ export function statisticsService(db, groups, ledger, categories) {
     ];
   }
 
-  function comparePrevious(criteria, period, total) {
-    const day = 86400000;
-    const start = Date.parse(period.from + "T00:00:00Z");
-    const end = Date.parse(period.to + "T00:00:00Z");
-    const minimum = Date.parse("1000-01-01T00:00:00Z");
-    const from = new Date(Math.max(minimum, start - (end - start + day)))
-      .toISOString()
-      .slice(0, 10);
-    const to = new Date(start - day).toISOString().slice(0, 10);
-    return [
-      {
-        label: "previousPeriod",
-        current: { from: period.from, to: period.to, total },
-        previous: totalFor(criteria, { from, to }),
-      },
-    ];
-  }
-
-  function report(groupId, query) {
+  function report(groupId, query, tab) {
     const period = reportPeriod(query);
     const people = groups.allMembers(groupId);
     const member = query.member ? positiveId(query.member) : null;
@@ -115,8 +100,7 @@ export function statisticsService(db, groups, ledger, categories) {
     let total = 0n;
     let expenseCount = 0;
     const buckets = timeBuckets(period.from, period.to);
-    let periodIndex = 0;
-    const trend = buckets.map(({ label }) => ({ label, amount: 0n }));
+    const spending = new Map();
     for (const row of expenseRows.iterate(params)) {
       const amount = BigInt(row.amount_minor);
       total += amount;
@@ -125,10 +109,16 @@ export function statisticsService(db, groups, ledger, categories) {
       increment(yearly, row.date.slice(0, 4), amount);
       increment(byCategory, row.category_code, amount);
       increment(paid, row.payer_membership_id, amount);
-      while (row.date > buckets[periodIndex].to) periodIndex++;
-      trend[periodIndex].amount += amount;
+      const day = spending.get(row.date) ?? {
+        date: row.date,
+        amount: 0n,
+        count: 0,
+      };
+      day.amount += amount;
+      day.count++;
+      spending.set(row.date, day);
       if (
-        largest.length < 10 ||
+        largest.length < 5 ||
         row.amount_minor >= largest.at(-1).amount_minor
       ) {
         largest.push(row);
@@ -138,7 +128,7 @@ export function statisticsService(db, groups, ledger, categories) {
             b.date.localeCompare(a.date) ||
             b.id - a.id,
         );
-        if (largest.length > 10) largest.pop();
+        if (largest.length > 5) largest.pop();
       }
     }
     for (const row of allocationRows.iterate(params))
@@ -161,6 +151,28 @@ export function statisticsService(db, groups, ledger, categories) {
         paid: paid.get(person.id) ?? 0n,
         share: shares.get(person.id) ?? 0n,
       }));
+    const categoryPeriod = precedingRange(period);
+    const previousCategories = new Map();
+    if (tab === "categories" && categoryPeriod) {
+      for (const row of comparisonRows.iterate({
+        ...criteria,
+        ...categoryPeriod,
+      })) {
+        increment(previousCategories, row.category_code, row.amount_minor);
+      }
+    }
+    const spendingComparisons =
+      tab === "trends" ? comparisons(criteria, period) : [];
+    if (tab === "trends" && comparison === "previousPeriod") {
+      spendingComparisons.push({
+        label: "previousPeriod",
+        current: { from: period.from, to: period.to, total },
+        previous: totalFor(
+          criteria,
+          precedingRange({ from: period.from, to: period.to }),
+        ),
+      });
+    }
     return {
       period,
       people,
@@ -181,13 +193,17 @@ export function statisticsService(db, groups, ledger, categories) {
       byCategory,
       largest,
       participantTotals,
-      trend,
+      trend: dashboardSpendingChart(spending.values(), period),
+      categoryPeriod,
+      previousCategories,
       names: new Map(people.map(({ id, name }) => [id, name])),
-      comparisons:
-        comparison === "previousPeriod"
-          ? comparePrevious(criteria, period, total)
-          : comparisons(criteria, period),
-      evolution: ledger.balanceEvolution(groupId, buckets, member),
+      comparisons: spendingComparisons,
+      evolution:
+        tab === "trends"
+          ? ledger
+              .balanceEvolution(groupId, buckets, member)
+              .map((point, index) => ({ ...point, ...buckets[index] }))
+          : [],
       payments: payments.slice(0, settlementPageSize),
       page,
       morePayments: payments.length > settlementPageSize,

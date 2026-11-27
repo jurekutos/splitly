@@ -371,5 +371,19 @@
   "remainingSettlementAmount": "Nach dieser Zahlung verbleiben",
   "settlementChangeHistory": "Änderungsverlauf",
   "voidedBalanceExplanation": "Diese stornierte Zahlung wirkt sich nicht mehr auf offene Salden aus.",
-  "settlementRecorded": "Zahlung erfasst."
+  "settlementRecorded": "Zahlung erfasst.",
+  "statisticsYear": "Dieses Jahr",
+  "statisticsMemberScope": "Der Mitgliederfilter zeigt Ausgaben, die das Mitglied bezahlt hat oder an denen es beteiligt war.",
+  "statisticsExportScope": "Der Export enthält alle Gruppendaten für die gewählten Daten. Kategorie- und Personenfilter gelten nur für diesen Bericht.",
+  "statisticsMethod": "So wird der Monatsdurchschnitt berechnet",
+  "statisticsTopCategories": "Größte Kategorien",
+  "statisticsCategoryCalendar": "Vergleich mit dem vorherigen Kalenderzeitraum. Beide Zeiträume umfassen volle Kalendermonate oder Kalenderjahre.",
+  "statisticsCurrent": "Aktueller Zeitraum",
+  "statisticsPrevious": "Vorheriger Zeitraum",
+  "statisticsNoBaseline": "Kein Prozentvergleich verfügbar",
+  "statisticsViewPaid": "Bezahlte Ausgaben anzeigen",
+  "statisticsViewAllocated": "Ausgaben mit zugeteiltem Anteil anzeigen",
+  "statisticsActualScope": "Alle Zeiträume nach erfassten Zahlungen. Statistikfilter verändern diesen Saldo nicht.",
+  "statisticsNewSpending": "Neue Ausgaben",
+  "statisticsChange": "Veränderung"
 }
