@@ -57,7 +57,8 @@ if (panel?.showModal) {
     return !dirty || window.confirm(panel.dataset.unsavedLabel);
   }
   function close() {
-    if (!saving && discard()) panel.close();
+    if (!saving && (panel.hasAttribute("data-expense-panel") || discard()))
+      panel.close();
   }
   panel.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !event.target.closest(".expense-more[open]"))
