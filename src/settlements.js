@@ -255,6 +255,15 @@ export function settlementService(db, groups, ledger) {
         amount: cap ? decimalString(cap, places) : "",
         date: latestDate,
         note: "",
+        suggestion:
+          cap && cap === suggested
+            ? {
+                from: requestedFrom,
+                to: requestedTo,
+                minor: cap.toString(),
+                full: decimalString(cap, places),
+              }
+            : null,
         submissionKey: randomUUID(),
       };
     },

@@ -1,0 +1,11 @@
+<% const currency = currentGroup.currency; %>
+<details class="panel stack settlement-balance">
+  <summary><span><%= t('outstandingBalance') %></span><%- include('icon',{name:'chevron'}) %></summary>
+  <p><%= t('outstandingExplanation') %></p>
+  <ul class="expense-list">
+    <% for (const member of outstanding.rows) { %>
+      <li class="row spread"><span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span>
+        <strong><%= member.net === 0n ? t('balanced') : t(member.net < 0n ? 'owes' : 'toReceive') + ' ' + money(member.net < 0n ? -member.net : member.net,currency) %></strong></li>
+    <% } %>
+  </ul>
+</details>

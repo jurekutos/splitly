@@ -365,5 +365,11 @@
   "expenseDateFormat": "Oblika: DD. MM. LLLL.",
   "expenseDateInvalid": "Vnesi veljaven datum v obliki DD. MM. LLLL.",
   "nextMonth": "Naslednji mesec",
-  "today": "Danes"
+  "today": "Danes",
+  "settlementIntro": "Evidentiraj ?e opravljeno pla?ilo. Mo?ne so tudi delne poravnave.",
+  "fullSettlementAmount": "Celoten znesek",
+  "remainingSettlementAmount": "Po poravnavi ostane",
+  "settlementChangeHistory": "Zgodovina sprememb",
+  "voidedBalanceExplanation": "Razveljavljeno pla?ilo ne vpliva ve? na odprto stanje.",
+  "settlementRecorded": "Poravnava je bila zabele?ena."
 }

@@ -365,5 +365,11 @@
   "expenseDateFormat": "Format: TT.MM.JJJJ.",
   "expenseDateInvalid": "Gib ein gültiges Datum im Format TT.MM.JJJJ ein.",
   "nextMonth": "Nächster Monat",
-  "today": "Heute"
+  "today": "Heute",
+  "settlementIntro": "Erfasse eine bereits geleistete Zahlung. Teilzahlungen sind m?glich.",
+  "fullSettlementAmount": "Voller Betrag",
+  "remainingSettlementAmount": "Nach dieser Zahlung verbleiben",
+  "settlementChangeHistory": "?nderungsverlauf",
+  "voidedBalanceExplanation": "Diese stornierte Zahlung wirkt sich nicht mehr auf offene Salden aus.",
+  "settlementRecorded": "Zahlung erfasst."
 }

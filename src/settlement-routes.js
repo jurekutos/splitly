@@ -1,4 +1,5 @@
 import { InputError, positiveId } from "./audit.js";
+import { reportPeriod } from "./report-periods.js";
 
 export function mountSettlements(
   scoped,
@@ -21,15 +22,38 @@ export function mountSettlements(
   scoped.get("/settlements", (req, res) => {
     const outstanding = ledger.overview(req.group.id);
     try {
+      const { from, to } = req.query;
+      const period = req.query.period ?? (from || to ? "custom" : "all");
+      if (
+        ![
+          "all",
+          "custom",
+          "thisMonth",
+          "previousMonth",
+          "last12Months",
+        ].includes(period)
+      )
+        throw new InputError("filterError");
+      const limits =
+        period === "all" || period === "custom"
+          ? { from, to }
+          : reportPeriod({ preset: period });
+      const listing = settlements.list(req.group.id, {
+        ...req.query,
+        from: limits.from,
+        to: limits.to,
+      });
       return render(res, "settlementList", "settlements", {
         outstanding,
-        listing: settlements.list(req.group.id, req.query),
+        listing,
+        period,
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       return render(res.status(error.status), "settlementList", "settlements", {
         outstanding,
         listing: settlements.list(req.group.id),
+        period: "all",
         error: error.message,
       });
     }
@@ -72,6 +96,7 @@ export function mountSettlements(
     if (req.params.settlementId && !id) throw new InputError("notFound", 404);
     try {
       const saved = settlements.save(ctx(req), group, id, req.body);
+      req.session.notice = id ? "saved" : "settlementRecorded";
       return res.redirect(303, base(req) + "/settlements/" + saved);
     } catch (error) {
       if (
@@ -88,7 +113,7 @@ export function mountSettlements(
   scoped.post("/settlements", save);
   scoped.get("/settlements/:settlementId", (req, res) =>
     render(res, "settlementDetail", "settlementDetail", {
-      payment: settlements.find(req.group.id, req.params.settlementId),
+      ...settlements.history(req.group.id, req.params.settlementId),
     }),
   );
   scoped.get("/settlements/:settlementId/edit", (req, res) =>

@@ -152,15 +152,60 @@ function initializeExpenseForms(root) {
     refresh();
   }
 }
-initializeExpenseForms(document);
-document.addEventListener("splitly:panel", (event) =>
-  initializeExpenseForms(event.target),
-);
+function initializePaymentForms(root) {
+  for (const form of root.querySelectorAll("[data-settlement-form]")) {
+    const { from, to, amount } = form.elements;
+    const controls = form.querySelector("[data-suggestion-controls]");
+    const preview = form.querySelector("[data-payment-preview]");
+    const places = Number(form.dataset.places);
+    const suggested = BigInt(form.dataset.suggestedMinor || 0);
+    const currency = new Intl.NumberFormat(document.documentElement.lang, {
+      style: "currency",
+      currency: form.dataset.currency,
+    });
+    function refresh() {
+      to.setCustomValidity(
+        from.value && from.value === to.value ? form.dataset.peopleError : "",
+      );
+      if (!controls) return;
+      controls.hidden =
+        from.value !== form.dataset.suggestedFrom ||
+        to.value !== form.dataset.suggestedTo;
+      const paid = toMinor(amount.value, places);
+      preview.hidden =
+        controls.hidden || paid === null || paid < 1n || paid > suggested;
+      if (!preview.hidden)
+        preview.querySelector("output").value = currency.format(
+          Number(suggested - paid) / 10 ** places,
+        );
+    }
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    controls
+      ?.querySelector("[data-full-payment]")
+      .addEventListener("click", () => {
+        amount.value = form.dataset.suggestedFull;
+        refresh();
+        amount.focus();
+      });
+    refresh();
+  }
+}
 
-const filter = document.querySelector("[data-expense-filter]");
-if (filter) {
+initializeExpenseForms(document);
+initializePaymentForms(document);
+document.addEventListener("splitly:panel", ({ target }) => {
+  initializeExpenseForms(target);
+  initializePaymentForms(target);
+});
+
+for (const filter of document.querySelectorAll(
+  "[data-auto-date-filter], [data-expense-filter]",
+)) {
   const { period, from, to, q } = filter.elements;
-  const dates = filter.querySelector("[data-expense-dates]");
+  const dates = filter.querySelector(
+    "[data-expense-dates], [data-filter-dates]",
+  );
   const legacy = filter.querySelector("[data-legacy-month]");
   let timer;
   let submitting = false;
@@ -188,7 +233,7 @@ if (filter) {
   filter.addEventListener("change", ({ target }) => {
     if (
       ![period, from, to].includes(target) &&
-      !target.closest("#expense-filters")
+      !target.closest("[data-extra-filters], #expense-filters")
     )
       return;
     if (legacy && [period, from, to].includes(target)) legacy.value = "";
@@ -215,7 +260,9 @@ if (filter) {
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest("[data-expense-history]");
+  const link = event.target.closest(
+    "[data-expense-history], [data-settlement-history]",
+  );
   if (
     !link ||
     event.button ||
@@ -226,7 +273,7 @@ document.addEventListener("click", (event) => {
   )
     return;
   const history = (link.closest("[data-panel-body]") || document).querySelector(
-    "#expense-history",
+    "#expense-history, #settlement-history",
   );
   if (!history) return;
   event.preventDefault();

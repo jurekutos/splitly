@@ -50,7 +50,10 @@
             <% if (screen==='groupHome') { %><a class="hint" href="<%= groupPath(currentGroup.id) %>/manage"><%= t('manageGroup') %></a><% } %>
           </div>
           <% if (screen === 'groupHome') { %><%- include('partials/dashboard-period') %><% } %>
-          <% if (currentGroup && ['groupHome','expenses','settlementList','statistics'].includes(screen)) { %>
+          <% if (screen === 'settlementList') { %>
+            <a class="button primary" href="<%= navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
+          <% } %>
+          <% if (currentGroup && ['groupHome','expenses','statistics'].includes(screen)) { %>
             <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
         </header>

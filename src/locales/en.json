@@ -365,5 +365,11 @@
   "expenseDateFormat": "Use DD/MM/YYYY.",
   "expenseDateInvalid": "Enter a valid date in DD/MM/YYYY format.",
   "nextMonth": "Next month",
-  "today": "Today"
+  "today": "Today",
+  "settlementIntro": "Record a payment already made. Partial payments are allowed.",
+  "fullSettlementAmount": "Full amount",
+  "remainingSettlementAmount": "Remaining on this transfer",
+  "settlementChangeHistory": "Change history",
+  "voidedBalanceExplanation": "This voided payment no longer affects outstanding balances.",
+  "settlementRecorded": "Payment recorded."
 }

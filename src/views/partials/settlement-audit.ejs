@@ -1,0 +1,18 @@
+  <div class="stack">
+    <% for (const event of events) { %>
+      <article class="panel">
+        <h3><%= t('audit_' + event.action) %></h3>
+        <p><%= event.actor %> · <%= dateTime.format(event.at) %></p>
+        <div class="settings-grid stack">
+          <% for (const side of ['before', 'after']) { const value = event[side]; if (!value) continue; %>
+            <div>
+              <h3><%= t(side) %></h3>
+              <strong><%= names.get(value.from) %> → <%= names.get(value.to) %> · <%= money(value.amount, value.currency) %></strong>
+              <p><%= dateLabel(value.date) %><%= value.reversedAt ? ' · ' + t('reversed') : '' %></p>
+              <% if (value.note) { %><p class="expense-memo"><%= value.note %></p><% } %>
+            </div>
+          <% } %>
+        </div>
+      </article>
+    <% } %>
+  </div>

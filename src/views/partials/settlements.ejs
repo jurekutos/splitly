@@ -1,27 +1,36 @@
 <% const root = groupPath(currentGroup.id) + '/settlements';
    const currency = currentGroup.currency;
+   const date = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
+   const dateLabel = (iso) => date.format(new Date(iso + 'T00:00:00Z'));
    const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
 %>
 <% if (screen === 'settlementList') { %>
-  <div class="row expense-actions"><a class="button primary" data-panel="modal" href="<%= root %>/new"><%- include('icon',{name:'plus'}) %><%= t('recordSettlement') %></a></div>
+  <div class="stack settlement-page">
   <%- include('ledger-outstanding') %>
   <% const f = listing.filters;
-     const pageUrl = (page) => root + '?' + new URLSearchParams({...Object.fromEntries(Object.entries(f).filter(([,value])=>value)),page}) + '#payments';
+     const activeDates = period === 'custom';
+     const activeCount = [f.member,f.status,f.sort !== 'newest'].filter(Boolean).length;
+     const pageUrl = (page) => root + '?' + new URLSearchParams({...Object.fromEntries(Object.entries(f).filter(([key,value])=>value && (activeDates || !['from','to'].includes(key)))),period,page}) + '#payments';
   %>
   <section class="panel stack" id="payments">
     <h2><%= t('recordedPayments') %></h2>
-    <form method="get" action="<%= root %>#payments" class="filter-strip" data-date-range>
-      <div class="toolbar">
+    <form method="get" action="<%= root %>#payments" class="filter-strip expense-filter" data-date-range data-auto-date-filter>
+      <div class="expense-filter-toolbar">
         <label><%= t('searchPayments') %><input type="search" name="q" value="<%= f.q %>" maxlength="120"></label>
-        <%- include('date-picker', {fieldId:'settlement-filter-from', fieldName:'from', labelKey:'dateFrom', value:f.from || ''}) %>
-        <%- include('date-picker', {fieldId:'settlement-filter-to', fieldName:'to', labelKey:'dateTo', value:f.to || ''}) %>
-        <div class="filter-actions">
-          <%- include('filter-button',{controls:'payment-filters',activeCount:[f.member,f.status,f.sort!=='newest'].filter(Boolean).length}) %>
-          <button class="primary"><%= t('filter') %></button>
-          <a href="<%= root %>#payments"><%= t('clearFilters') %></a>
+        <label><%= t('reportPeriod') %><select name="period">
+          <% for (const [key,label] of [['all','allTime'],['thisMonth','thisMonth'],['previousMonth','previousMonth'],['last12Months','last12Months'],['custom','customPeriod']]) { %>
+            <option value="<%= key %>" <%= key === period ? 'selected' : '' %>><%= t(label) %></option>
+          <% } %>
+        </select></label>
+        <div class="expense-filter-controls">
+          <%- include('filter-button',{controls:'payment-filters',activeCount}) %>
         </div>
       </div>
-      <div class="form-columns filter-extra" id="payment-filters">
+      <div class="form-columns" data-filter-dates>
+        <%- include('date-picker', {fieldId:'settlement-filter-from', fieldName:'from', labelKey:'dateFrom', value:activeDates ? f.from || '' : ''}) %>
+        <%- include('date-picker', {fieldId:'settlement-filter-to', fieldName:'to', labelKey:'dateTo', value:activeDates ? f.to || '' : ''}) %>
+      </div>
+      <div class="form-columns filter-extra" id="payment-filters" data-extra-filters data-open-if-active="<%= Boolean(activeCount) %>">
         <label><%= t('member') %><select name="member"><option value=""><%= t('all') %></option>
           <% for (const member of listing.members) { %><option value="<%= member.id %>" <%= String(member.id) === f.member ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option><% } %>
         </select></label>
@@ -33,13 +42,15 @@
         </select></label>
       </div>
 
+      <% if (period !== 'all' || activeCount || f.q) { %><a class="chip" href="<%= root %>#payments"><%= t('clearFilters') %></a><% } %>
+      <noscript><button class="primary"><%= t('filter') %></button></noscript>
     </form>
     <% if (!listing.rows.length) { %><p><%= t('noSettlements') %></p><% } else { %>
       <table class="data-table desktop-table">
         <thead><tr><th><%= t('settlementDate') %></th><th><%= t('paymentSender') %></th><th><%= t('paymentRecipient') %></th>
           <th class="amount-cell"><%= t('amount') %></th><th><%= t('status') %></th><th><%= t('actions') %></th></tr></thead>
         <tbody><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %><tr data-record-row>
-          <td><%= item.date %></td><td><%= item.sender_name %></td><td><%= item.recipient_name %></td>
+          <td><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time></td><td><%= item.sender_name %></td><td><%= item.recipient_name %></td>
           <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td><span class="status" data-status="<%= status %>"><%= t(status) %></span></td>
           <td><a data-panel="drawer" href="<%= root %>/<%= item.id %>"><%= t('details') %></a></td>
         </tr><% } %></tbody>
@@ -47,7 +58,7 @@
       <div class="card-list"><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %>
         <a class="mobile-record" data-panel="drawer" href="<%= root %>/<%= item.id %>">
           <span class="category-icon"><%- include('icon',{name:'settlements'}) %></span>
-          <span><strong><%= item.sender_name %> → <%= item.recipient_name %></strong><small><%= item.date %> · <%= t(status) %></small></span>
+          <span><strong><%= item.sender_name %> → <%= item.recipient_name %></strong><small><%= dateLabel(item.date) %> · <%= t(status) %></small></span>
           <strong class="amount-cell"><%= money(item.amount_minor,item.currency) %></strong>
         </a>
       <% } %></div>
@@ -57,16 +68,21 @@
       <% if (listing.hasMore) { %><a href="<%= pageUrl(listing.page + 1) %>"><%= t('next') %></a><% } %>
     </div>
   </section>
+  <%- include('settlement-outstanding') %>
+  </div>
 <% } else if (screen === 'settlementForm') { %>
-  <section class="panel">
-    <p class="form-guidance"><%= t('settlementPolicy') %></p>
+  <section class="panel settlement-form-panel">
+    <p class="hint"><%= t('settlementIntro') %></p>
     <% if (maxAmount !== undefined) { %><p class="stack"><strong><%= t('maxPayment') %> · <%= money(maxAmount, currency) %></strong></p><% } %>
-    <form method="post" action="<%= payment ? root + '/' + payment.id + '/edit' : root %>" class="stack">
+    <form method="post" action="<%= payment ? root + '/' + payment.id + '/edit' : root %>" class="stack settlement-form" data-settlement-form
+      data-places="<%= form.places %>" data-currency="<%= currency %>" data-people-error="<%= t('settlementPeopleError') %>"
+      <% if (form.suggestion) { %>data-suggested-from="<%= form.suggestion.from %>" data-suggested-to="<%= form.suggestion.to %>" data-suggested-minor="<%= form.suggestion.minor %>" data-suggested-full="<%= form.suggestion.full %>"<% } %>>
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <% if (payment) { %><input type="hidden" name="version" value="<%= payment.version %>">
       <% } else { %><input type="hidden" name="submissionKey" value="<%= form.submissionKey %>"><% } %>
-      <div class="form-columns">
+      <div class="settlement-direction">
         <% for (const side of ['from', 'to']) { %>
+          <% if (side === 'to') { %><span class="transfer-arrow" aria-hidden="true">&#8594;</span><% } %>
           <label><%= t(side === 'from' ? 'paymentSender' : 'paymentRecipient') %>
             <select name="<%= side %>" required>
               <option value=""><%= t('chooseMember') %></option>
@@ -76,35 +92,28 @@
             </select>
           </label>
         <% } %>
+      </div>
+      <div class="form-columns settlement-payment-fields">
+        <div class="stack">
         <label><%= t('amount') %> · <%= currency %>
           <input name="amount" value="<%= form.amount %>" inputmode="decimal" placeholder="<%= form.places ? '0.' + '0'.repeat(form.places) : '0' %>" maxlength="20" required>
         </label>
+        <% if (form.suggestion) { %>
+          <div class="settlement-preview" data-suggestion-controls hidden>
+            <button type="button" data-full-payment><%= t('fullSettlementAmount') %></button>
+            <p class="hint" data-payment-preview hidden><%= t('remainingSettlementAmount') %> <output aria-live="polite"></output></p>
+          </div>
+        <% } %>
+        </div>
         <%- include('date-picker', {fieldId:'settlement-date', fieldName:'date', labelKey:'settlementDate', value:form.date, maxDate:form.latestDate, required:true}) %>
       </div>
-      <label><%= t('settlementNote') %><textarea name="note" maxlength="2000" rows="3"><%= form.note %></textarea></label>
-      <div class="row"><button class="primary"><%= t('save') %></button><a <% if (payment) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= payment ? root + '/' + payment.id : root %>"><%= t('cancel') %></a></div>
+      <label><%= t('settlementNote') %><textarea name="note" maxlength="2000" rows="2"><%= form.note %></textarea></label>
+      <div class="row expense-form-actions"><button class="primary"><%= t(payment ? 'save' : 'recordSettlement') %></button><a <% if (payment) { %>data-panel-link<% } else { %>data-panel-cancel<% } %> href="<%= payment ? root + '/' + payment.id : root %>"><%= t('cancel') %></a></div>
     </form>
   </section>
 <% } else if (screen === 'settlementHistory') { %>
   <div class="row expense-actions"><a data-panel-link href="<%= root %>/<%= payment.id %>"><%= t('settlementDetail') %></a></div>
-  <div class="stack">
-    <% for (const event of events) { %>
-      <article class="panel">
-        <h2><%= t('audit_' + event.action) %></h2>
-        <p><%= event.actor %> · <%= dateTime.format(event.at) %></p>
-        <div class="settings-grid stack">
-          <% for (const side of ['before', 'after']) { const value = event[side]; if (!value) continue; %>
-            <div>
-              <h3><%= t(side) %></h3>
-              <strong><%= names.get(value.from) %> → <%= names.get(value.to) %> · <%= money(value.amount, value.currency) %></strong>
-              <p><%= value.date %><%= value.reversedAt ? ' · ' + t('reversed') : '' %></p>
-              <% if (value.note) { %><p class="expense-memo"><%= value.note %></p><% } %>
-            </div>
-          <% } %>
-        </div>
-      </article>
-    <% } %>
-  </div>
+  <%- include('settlement-audit', {dateLabel, dateTime}) %>
 <% } else if (screen === 'settlementReverse') { %>
   <section class="panel">
     <h2><%= payment.sender_name %> → <%= payment.recipient_name %> · <%= money(payment.amount_minor, payment.currency) %></h2>
@@ -122,10 +131,15 @@
   <div class="row expense-actions">
     <% if (!payment.reversed_at) { %>
       <a class="button primary" data-panel-link href="<%= root %>/<%= payment.id %>/edit"><%= t('editSettlement') %></a>
-      <a class="danger" data-panel-link href="<%= root %>/<%= payment.id %>/reverse"><%= t('reverseSettlement') %></a>
     <% } %>
-    <a data-panel-link href="<%= root %>/<%= payment.id %>/history"><%= t('settlementHistory') %></a>
-    <a data-panel-cancel href="<%= root %>"><%= t('settlements') %></a>
+    <details class="expense-more">
+      <summary aria-label="<%= t('actions') %>"><span aria-hidden="true">&#8943;</span></summary>
+      <div>
+        <a href="<%= root %>/<%= payment.id %>/history" data-settlement-history><%= t('settlementChangeHistory') %></a>
+        <% if (!payment.reversed_at) { %><a class="danger" data-panel-link href="<%= root %>/<%= payment.id %>/reverse"><%= t('reverseSettlement') %></a><% } %>
+      </div>
+    </details>
+    <a class="expense-back" href="<%= root %>"><%= t('settlements') %></a>
   </div>
   <section class="panel">
     <div class="record-summary">
@@ -134,10 +148,17 @@
       <strong><%= money(payment.amount_minor, payment.currency) %></strong>
     </div>
     <dl class="record-meta">
-      <div><dt><%= t('settlementDate') %></dt><dd><time datetime="<%= payment.date %>"><%= payment.date %></time></dd></div>
+      <div><dt><%= t('settlementDate') %></dt><dd><time datetime="<%= payment.date %>"><%= dateLabel(payment.date) %></time></dd></div>
       <div><dt><%= t('recordedBy') %></dt><dd><%= payment.recorded_by %></dd></div>
     </dl>
-    <% if (payment.reversed_at) { %><p><strong><%= t('reversed') %></strong> · <%= dateTime.format(payment.reversed_at) %></p><% } %>
+    <p><span class="status" data-status="<%= payment.reversed_at ? 'reversed' : 'active' %>"><%= t(payment.reversed_at ? 'reversed' : 'active') %></span>
+      <% if (payment.reversed_at) { %><span> &middot; <%= dateTime.format(payment.reversed_at) %></span><% } %>
+    </p>
+    <% if (payment.reversed_at) { %><p class="hint"><%= t('voidedBalanceExplanation') %></p><% } %>
     <% if (payment.note) { %><p class="expense-memo stack"><%= payment.note %></p><% } %>
   </section>
+  <details class="expense-history" id="settlement-history">
+    <summary><%= t('settlementChangeHistory') %></summary>
+    <%- include('settlement-audit', {dateLabel, dateTime}) %>
+  </details>
 <% } %>

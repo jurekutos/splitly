@@ -1,0 +1,91 @@
+.settlement-page {
+  gap: 1rem;
+}
+.settlement-suggestions .transfer-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  margin-top: 0;
+}
+.settlement-suggestions .transfer-card {
+  padding: 0.75rem;
+}
+.settlement-zero {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem;
+  border-radius: 0.6rem;
+  background: var(--raised);
+}
+.settlement-zero strong {
+  color: var(--success);
+}
+.settlement-balance > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  list-style: none;
+  font-weight: 650;
+}
+.settlement-balance > summary::-webkit-details-marker {
+  display: none;
+}
+.settlement-balance[open] > summary .icon {
+  transform: rotate(180deg);
+}
+.settlement-balance > summary:not(:focus-visible) {
+  outline: none;
+}
+.settlement-direction {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.6rem;
+}
+.settlement-direction > .transfer-arrow {
+  display: grid;
+  place-items: center;
+  min-height: 2.55rem;
+}
+.settlement-direction select {
+  width: 100%;
+}
+.settlement-payment-fields {
+  align-items: start;
+}
+.settlement-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+.settlement-preview output {
+  color: var(--text);
+  font-weight: 700;
+}
+.settlement-form-panel > .hint {
+  margin-bottom: 0.8rem;
+}
+.remote-panel .settlement-form-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.remote-panel:has(.settlement-form-panel)[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.remote-panel:has(.settlement-form-panel) [data-panel-body] {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#payments .chip {
+  display: inline-flex;
+  margin-top: 0.55rem;
+}
+@media (max-width: 600px) {
+  .settlement-payment-fields {
+    grid-template-columns: 1fr;
+  }
+}

@@ -8,20 +8,10 @@
   <%- include('kpi',{label:t('totalDebts'),value:money(outstanding.totalDebt,currency),detail:t('allTime'),metricIcon:'groups',emphasis:true}) %>
   <%- include('kpi',{label:t('myBalance'),value:money(mine<0n?-mine:mine,currency),detail:t(mine>0n?'othersOweMe':mine<0n?'iOwe':'balanced')+' · '+t('allTime'),metricIcon:'settlements',tone:mine>0n?'money-positive':mine<0n?'money-negative':''}) %>
 </div>
-<details class="panel stack">
-  <summary><strong><%= t('outstandingBalance') %></strong></summary>
-  <p><%= t('outstandingExplanation') %></p>
-  <ul class="expense-list">
-    <% for (const member of outstanding.rows) { %>
-      <li class="row spread"><span><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></span>
-        <strong><%= member.net === 0n ? t('balanced') : t(member.net < 0n ? 'owes' : 'toReceive') + ' ' + money(member.net < 0n ? -member.net : member.net,currency) %></strong></li>
-    <% } %>
-  </ul>
-</details>
-<section class="panel stack">
+<section class="panel stack settlement-suggestions">
   <h2><%= t('suggestedTransfers') %></h2>
-  <p><%= t('suggestedExplanation') %></p>
-  <% if (!transfers.length) { %><p><%= t('noTransfers') %></p><% } %>
+  <p class="hint"><%= t('suggestedExplanation') %></p>
+  <% if (!transfers.length) { %><p class="settlement-zero"><strong><%= t('balanced') %></strong><span><%= t('noTransfers') %></span></p><% } %>
   <% if (transfers.length > 5) { %>
     <table class="data-table desktop-table">
       <thead><tr><th><%= t('paymentSender') %></th><th><%= t('paymentRecipient') %></th><th class="amount-cell"><%= t('amount') %></th><th><%= t('actions') %></th></tr></thead>
