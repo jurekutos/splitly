@@ -22,8 +22,14 @@ if (settings) {
   const proceed = leave.querySelector("[data-settings-continue]");
   const stay = leave.querySelector("[data-settings-stay]");
   let requestedLink;
-  settings.addEventListener("input", ({ target }) => {
-    if (target.closest("[data-settings-post], [data-settings-language]"))
+  settings.addEventListener("input", (event) => {
+    const { target } = event;
+    if (
+      event.isTrusted &&
+      target === document.activeElement &&
+      !target.matches(":autofill, :-webkit-autofill") &&
+      target.closest("[data-settings-post], [data-settings-language]")
+    )
       dirty = true;
   });
   nav.addEventListener("click", (event) => {
