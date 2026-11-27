@@ -57,7 +57,12 @@ if (panel?.showModal) {
     return !dirty || window.confirm(panel.dataset.unsavedLabel);
   }
   function close() {
-    if (!saving && (panel.hasAttribute("data-expense-panel") || discard()))
+    if (
+      !saving &&
+      (panel.hasAttribute("data-expense-panel") ||
+        body.querySelector("[data-settlement-form]") ||
+        discard())
+    )
       panel.close();
   }
   panel.addEventListener("keydown", (event) => {
@@ -211,7 +216,7 @@ if (panel?.showModal) {
       pressedBackdrop &&
       isBackdropClick(event) &&
       panel.dataset.variant === "modal" &&
-      body.querySelector("[data-expense-form]")
+      body.querySelector("[data-expense-form], [data-settlement-form]")
     )
       close();
     pressedBackdrop = false;
