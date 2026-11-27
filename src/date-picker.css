@@ -91,6 +91,8 @@
   padding: 0;
 }
 .expense-calendar [data-day] {
+  display: grid;
+  place-items: center;
   width: 100%;
   min-height: 2.35rem;
   padding: 0;
@@ -103,6 +105,13 @@
 .expense-calendar [data-day]:hover,
 .expense-calendar [data-day]:focus-visible {
   background: var(--tint);
+}
+.expense-calendar [data-day]:focus-visible {
+  outline-width: 2px;
+  outline-offset: -3px;
+}
+.expense-calendar [aria-selected="true"] [data-day]:focus-visible {
+  outline-color: var(--button-text);
 }
 .expense-calendar [aria-current="date"] {
   border-color: var(--accent);
