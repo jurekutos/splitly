@@ -1,12 +1,33 @@
-.app-page-heading:has(.dashboard-date-form) {
-  flex-wrap: wrap;
-}
-.dashboard-date-form {
-  display: flex;
+.dashboard-heading {
   flex-wrap: wrap;
   align-items: end;
-  gap: 0.45rem 0.6rem;
+  gap: 0.65rem 1.15rem;
+}
+.dashboard-heading:has(.dashboard-custom-dates:not([hidden])) {
+  align-items: start;
+}
+.dashboard-date-form {
+  display: grid;
+  gap: 0.3rem;
   margin-inline-start: auto;
+  min-width: 0;
+}
+.dashboard-primary-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dashboard-primary-controls > select {
+  flex: 1 1 10rem;
+  width: auto;
+  min-width: 0;
+}
+.dashboard-primary-controls > .button {
+  min-height: 2.55rem;
+}
+.dashboard-period-label {
+  line-height: 1.2;
 }
 .dashboard-date-form label {
   font-size: 0.8rem;
@@ -121,7 +142,7 @@
   .dashboard-custom-dates {
     flex-basis: 100%;
   }
-  .dashboard-custom-dates label {
+  .dashboard-custom-dates .splitly-date-picker {
     flex: 1 1 8.25rem;
     min-width: 0;
   }

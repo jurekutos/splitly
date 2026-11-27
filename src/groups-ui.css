@@ -15,7 +15,8 @@
 }
 .groups-overview .group-card {
   display: grid;
-  align-content: start;
+  grid-template-rows: 1fr auto;
+  align-content: stretch;
   min-width: 0;
   gap: 0.45rem;
   padding: 0.5rem;
@@ -23,7 +24,11 @@
 .groups-overview .group-card-active {
   border-color: var(--accent);
 }
+.groups-overview .group-card > form {
+  height: 100%;
+}
 .group-card-select {
+  height: 100%;
   display: grid;
   width: 100%;
   gap: 0.8rem;
@@ -77,6 +82,7 @@
 .groups-overview[data-group-view="list"] .group-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
   align-items: center;
 }
 .groups-overview[data-group-view="list"] .group-card-select {
@@ -149,6 +155,9 @@
 .group-basic-form,
 .group-danger-zone form {
   max-width: 42rem;
+}
+.group-danger-zone {
+  border-inline-start: 3px solid var(--danger);
 }
 .group-danger-zone details {
   padding-top: 0.6rem;

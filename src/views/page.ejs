@@ -45,7 +45,7 @@
           <div class="app-context"><span class="mobile-brand"><%- include('partials/brand') %></span><% if (currentGroup) { %><span class="context-dot"></span><strong><%= currentGroup.name %></strong><span class="currency-tag"><%= currentGroup.currency %></span><% } %></div>
           <%- include('partials/preferences', { control:'language' }) %>
         </div>
-        <header class="app-page-heading">
+        <header class="app-page-heading <%= screen === 'groupHome' ? 'dashboard-heading' : '' %>">
           <div>
             <% if (screen === 'group') { %>
               <a class="hint" href="/app/groups"><%= t('backToGroups') %></a>
@@ -72,7 +72,7 @@
           <% if (screen === 'settlementList') { %>
             <a class="button primary" href="<%= navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
           <% } %>
-          <% if (currentGroup && ['groupHome','expenses','statistics'].includes(screen)) { %>
+          <% if (currentGroup && ['expenses','statistics'].includes(screen)) { %>
             <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
         </header>

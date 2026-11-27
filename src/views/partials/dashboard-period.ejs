@@ -1,12 +1,14 @@
 <form class="dashboard-date-form" method="get" action="<%= groupPath(currentGroup.id) %>" data-dashboard-period
       data-invalid-range="<%= t('dashboardDateError') %>">
-  <label><%= t('reportPeriod') %>
-    <select name="preset" data-dashboard-preset>
+  <label class="dashboard-period-label" id="dashboard-period-label" for="dashboard-preset"><%= t('reportPeriod') %></label>
+  <div class="dashboard-primary-controls">
+    <select id="dashboard-preset" aria-labelledby="dashboard-period-label" name="preset" data-dashboard-preset>
       <% for (const key of ['thisMonth','previousMonth','last12Months','custom']) { %>
         <option value="<%= key %>" <%= (ledgerView.period.preset || 'custom') === key ? 'selected' : '' %>><%= t(key === 'custom' ? 'customPeriod' : key) %></option>
       <% } %>
     </select>
-  </label>
+    <a class="button primary desktop-add" href="<%= groupPath(currentGroup.id) %>/expenses/new" data-panel="modal"><%- include('icon',{name:'plus'}) %><%= t('addExpense') %></a>
+  </div>
   <div class="dashboard-custom-dates" data-dashboard-dates>
     <%- include('date-picker', {fieldId:'dashboard-from', fieldName:'from', labelKey:'dateFrom', value:(ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.from : ''}) %>
     <%- include('date-picker', {fieldId:'dashboard-to', fieldName:'to', labelKey:'dateTo', value:(ledgerView.period.preset || 'custom') === 'custom' ? ledgerView.period.to : ''}) %>

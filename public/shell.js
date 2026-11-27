@@ -21,7 +21,7 @@ if (shell && toggle) {
 }
 
 const pickers =
-  ".group-picker, .mobile-more, .language-picker, .expense-more, .group-removal";
+  ".group-picker, .mobile-more, .language-picker, .expense-more, .group-removal, [data-kpi-help]";
 document.addEventListener("click", ({ target }) => {
   for (const details of document.querySelectorAll(pickers)) {
     if (details.open && !details.contains(target)) details.open = false;
@@ -61,6 +61,18 @@ if (document.querySelector("[data-settlement-recorded]")) {
     '.app-page-heading [data-panel="modal"][href$="/settlements/new"]',
   );
   (action || document.querySelector("#main"))?.focus({ preventScroll: true });
+}
+
+for (const help of document.querySelectorAll("[data-kpi-help]")) {
+  help.addEventListener("toggle", () => {
+    if (!help.open) return;
+    const note = help.querySelector("p");
+    const mobileNav = document.querySelector(".mobile-nav");
+    const availableBottom = innerHeight - (mobileNav?.offsetHeight ?? 0);
+    if (note.getBoundingClientRect().bottom > availableBottom) {
+      note.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  });
 }
 
 const panel = document.querySelector("[data-remote-panel]");

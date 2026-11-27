@@ -79,12 +79,16 @@ if (settings) {
   const avatar = settings.querySelector("[data-avatar-form] input[type=file]");
   if (avatar) {
     const preview = settings.querySelector("[data-photo-preview]");
+    const picker = avatar.closest(".settings-photo-picker");
+    const filename = picker.querySelector("[data-photo-name]");
+    picker.dataset.enhanced = "";
     const avatarInitials = preview.parentElement.querySelector(".avatar");
     const existing = preview.getAttribute("src");
     let reader;
     avatar.addEventListener("change", () => {
       reader?.abort();
       const file = avatar.files[0];
+      filename.textContent = file?.name ?? "";
       if (
         !file ||
         !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||

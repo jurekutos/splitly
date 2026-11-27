@@ -111,3 +111,58 @@
     padding-inline: 0.45rem;
   }
 }
+
+.settings-photo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  min-width: 0;
+}
+.settings-photo-picker > .button {
+  width: max-content;
+  max-width: 100%;
+}
+.settings-photo-picker:not([data-enhanced]) > .button {
+  display: none;
+}
+.settings-photo-picker[data-enhanced] > input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.settings-photo-picker:has(input:focus-visible) > .button {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.settings-photo-picker > [data-photo-name] {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.settings-theme-choice {
+  width: fit-content;
+  max-width: 100%;
+}
+.settings-theme-choice button {
+  min-height: 2.55rem;
+}
+.settings-theme-choice [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--text);
+}
+.settings-theme-choice [aria-pressed="true"]::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.7rem;
+  margin-inline-end: 0.4rem;
+  display: inline-block;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}

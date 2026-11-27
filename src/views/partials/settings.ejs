@@ -27,7 +27,11 @@
           <form class="stack settings-form" data-settings-post data-avatar-form method="post" enctype="multipart/form-data" action="/app/settings/avatar">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
             <% if (errorFor('avatar')) { %><p class="alert" id="settings-photo-error" role="alert"><%= t(errorFor('avatar')) %></p><% } %>
-            <label><%= t('settingsChangePhoto') %><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help <%= errorFor('avatar') ? 'settings-photo-error' : '' %>" required></label>
+            <div class="settings-photo-picker">
+              <input id="profile-photo-file" type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help <%= errorFor('avatar') ? 'settings-photo-error' : '' %>" required>
+              <label for="profile-photo-file" class="button"><%- include('icon',{name:'plus'}) %><%= t('settingsChangePhoto') %></label>
+              <span class="hint" data-photo-name aria-live="polite"></span>
+            </div>
             <p class="hint" id="photo-help"><%= t('photoHelp') %></p>
             <div class="row"><button class="primary"><%= t('settingsSavePhoto') %></button>
               <% if (user.has_avatar) { %><button type="submit" form="remove-profile-photo"><%= t('photoRemove') %></button><% } %>
@@ -90,7 +94,7 @@
         <form method="post" action="/preferences" class="settings-area">
           <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="/app/settings?section=appearance">
           <h3 id="settings-theme"><%= t('theme') %></h3>
-          <div class="row segmented" role="group" aria-labelledby="settings-theme">
+          <div class="row segmented settings-theme-choice" role="group" aria-labelledby="settings-theme">
             <% for (const choice of ['light','dark']) { %><button data-theme-choice name="theme" value="<%= choice %>" aria-pressed="<%= theme===choice %>"><%= t(choice) %></button><% } %>
             <button data-system-theme type="button" aria-pressed="false" hidden><%= t('systemTheme') %></button>
           </div>

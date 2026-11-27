@@ -1,5 +1,11 @@
 <section class="panel kpi <%= typeof emphasis !== 'undefined' && emphasis ? 'kpi-emphasis' : '' %>">
-  <div class="kpi-heading"><h2 class="kpi-label"><%= label %></h2>
+  <div class="kpi-heading"><div class="kpi-label-group"><h2 class="kpi-label"><%= label %></h2>
+    <% if (locals.helpText) { %>
+      <details class="kpi-help" data-kpi-help>
+        <summary aria-label="<%= locals.helpLabel %>"><span aria-hidden="true">i</span></summary>
+        <p><%= locals.helpText %></p>
+      </details>
+    <% } %></div>
     <% if (typeof metricIcon !== 'undefined') { %><span class="metric-icon"><%- include('icon',{name:metricIcon}) %></span><% } %>
   </div>
   <strong class="<%= typeof tone === 'undefined' ? '' : tone %>"><%= value %></strong>

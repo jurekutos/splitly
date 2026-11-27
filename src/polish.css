@@ -21,6 +21,10 @@ body {
   font-size: clamp(1.55rem, 2.4vw, 1.88rem);
   letter-spacing: -0.04em;
 }
+.app-context .currency-tag {
+  flex: none;
+  white-space: nowrap;
+}
 .app-context strong {
   font-size: 0.88rem;
 }
@@ -70,6 +74,19 @@ button {
 .app-sidebar .brand {
   padding-left: 0.3rem;
   color: var(--text);
+}
+.app-sidebar :is(.brand, .account-link) {
+  text-decoration: none;
+}
+.app-sidebar .account-link {
+  padding: 0.2rem;
+  border-radius: 0.55rem;
+}
+.app-sidebar .account-link:hover {
+  background: var(--raised);
+}
+.app-sidebar .brand:hover .brand-name {
+  opacity: 0.85;
 }
 .app-sidebar .brand-icon {
   background: #3972eb;
@@ -181,6 +198,12 @@ button {
   align-items: flex-start;
   gap: 0.35rem;
   min-height: 2.1rem;
+}
+.kpi-label-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
 }
 .kpi .kpi-label {
   font-size: 0.875rem;

@@ -118,11 +118,10 @@
       <% if (tab === 'overview') { %>
         <div class="kpi-grid statistics-kpis">
           <%- include('kpi',{label:t('periodSpending'),value:amount(report.total),metricIcon:'expenses',emphasis:true}) %>
-          <%- include('kpi',{label:t('monthlyAverage'),value:amount(report.average.amount),metricIcon:'statistics'}) %>
+          <%- include('kpi',{label:t('monthlyAverage'),value:amount(report.average.amount),metricIcon:'statistics',helpLabel:t('statisticsMethod'),helpText:t(report.average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete')}) %>
           <%- include('kpi',{label:t('expenseCount'),value:new Intl.NumberFormat(locale).format(report.expenseCount),metricIcon:'expenses'}) %>
           <%- include('kpi',{label:t('primaryCategory'),value:report.primaryCategory?t(report.primaryCategory):'—',metricIcon:report.primaryCategory || 'statistics'}) %>
         </div>
-        <details class="hint"><summary><%= t('statisticsMethod') %></summary><p><%= t(report.average.partial ? 'monthlyAveragePartial' : 'monthlyAverageComplete') %></p></details>
       <% } %>
       <section class="panel analytics-panel <%= tab === 'trends' ? 'analytics-trend-detail' : '' %>">
         <h2><%= t('spendingTrend') %></h2>
@@ -206,13 +205,16 @@
             <article class="panel analytics-panel analytics-comparison">
               <h3><%= t(item.label) %></h3>
               <% if (previous && item.current) { const delta = item.current.total-previous.total; %>
-                <strong class="analytics-delta"><%= signedAmount(delta) %></strong>
-                <span class="hint"><%= previous.total ? changePercent.format(percentage(delta,previous.total)) : t('statisticsNoBaseline') %></span>
                 <dl>
                   <% for (const [label, range] of [['statisticsCurrent',item.current],['statisticsPrevious',previous]]) { %>
                     <div><dt><%= t(label) %> &middot; <%= periodText(range) %></dt><dd><%= amount(range.total) %></dd></div>
                   <% } %>
                 </dl>
+                <div class="analytics-comparison-change">
+                  <span class="hint"><%= t('statisticsChange') %></span>
+                  <strong class="analytics-delta"><%= signedAmount(delta) %></strong>
+                  <span class="hint"><%= previous.total ? changePercent.format(percentage(delta,previous.total)) : t('statisticsNoBaseline') %></span>
+                </div>
               <% } else { %><p class="hint"><%= t('statisticsNoBaseline') %></p><% } %>
             </article>
           <% } %>
@@ -258,10 +260,10 @@
         <% if (!report.payments.length) { %><p class="hint"><%= t('noSettlements') %></p><% } %>
         <ul class="expense-list analytics-records">
           <% for (const item of report.payments) { const status=item.reversed_at ? 'reversed' : 'active'; %>
-            <li class="row spread" data-record-row><div><a data-panel="drawer" href="<%= base %>/settlements/<%= item.id %>">
+            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %>/settlements/<%= item.id %>">
               <%= report.names.get(item.sender_membership_id) %> &#8594; <%= report.names.get(item.recipient_membership_id) %></a>
               <p class="hint"><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time> &middot; <span class="status" data-status="<%= status %>"><%= t(status) %></span></p>
-            </div><strong><%= amount(item.amount_minor) %></strong></li>
+            </div><div class="statistics-payment-amount"><span class="hint"><%= t('amount') %></span><strong><%= amount(item.amount_minor) %></strong></div></li>
           <% } %>
         </ul>
         <% if (report.page>1 || report.morePayments) { %><div class="row">

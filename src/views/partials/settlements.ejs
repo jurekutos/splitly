@@ -141,7 +141,7 @@
     <% } %>
     <a class="expense-back" href="<%= root %>"><%= t('settlements') %></a>
   </div>
-  <section class="panel">
+  <section class="panel settlement-detail-card">
     <div class="record-summary">
       <span class="category-icon"><%- include('icon',{name:'settlements'}) %></span>
       <h2><%= payment.sender_name %> → <%= payment.recipient_name %></h2>
@@ -151,7 +151,7 @@
       <div><dt><%= t('settlementDate') %></dt><dd><time datetime="<%= payment.date %>"><%= dateLabel(payment.date) %></time></dd></div>
       <div><dt><%= t('recordedBy') %></dt><dd><%= payment.recorded_by %></dd></div>
     </dl>
-    <p><span class="status" data-status="<%= payment.reversed_at ? 'reversed' : 'active' %>"><%= t(payment.reversed_at ? 'reversed' : 'active') %></span>
+    <p class="settlement-detail-status"><span class="status" data-status="<%= payment.reversed_at ? 'reversed' : 'active' %>"><%= t(payment.reversed_at ? 'reversed' : 'active') %></span>
       <% if (payment.reversed_at) { %><span> &middot; <%= dateTime.format(payment.reversed_at) %></span><% } %>
     </p>
     <% if (payment.reversed_at) { %><p class="hint"><%= t('voidedBalanceExplanation') %></p><% } %>
