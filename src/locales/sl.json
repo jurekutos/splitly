@@ -472,5 +472,6 @@
   "projectCloseStale": "Stanje se je spremenilo. Preglej osvežen predogled in ponovno potrdi.",
   "projectCloseOutstanding": "Pred zaključkom poravnaj obveznosti ali potrdi njihov prenos.",
   "projectDebtTransferred": "Preostale obveznosti so bile prenesene v nadrejeno skupino.",
-  "projectClosedSettled": "Podskupina je bila zaključena brez odprtih obveznosti."
+  "projectClosedSettled": "Podskupina je bila zaključena brez odprtih obveznosti.",
+  "sharedSubgroupPaymentScope": "Prikaz temelji na stroških in plačilih, pripisanih tej podskupini. Tu zabeleženo plačilo vpliva tudi na skupni saldo. Starejša skupna plačila brez pripisa v tem prikazu niso zajeta."
 }

@@ -5,7 +5,7 @@
    const transferUrl = (item) => root + '/new?' + new URLSearchParams({from:item.from,to:item.to});
 %>
 <div class="settings-grid">
-  <%- include('kpi',{label:t('totalDebts'),value:money(outstanding.totalDebt,currency),detail:t('allTime'),metricIcon:'groups',emphasis:true}) %>
+  <%- include('kpi',{label:t(currentProject ? 'outstandingBalance' : 'totalDebts'),value:money(outstanding.totalDebt,currency),detail:t('allTime'),metricIcon:'groups',emphasis:true}) %>
   <%- include('kpi',{label:t('myBalance'),value:money(mine<0n?-mine:mine,currency),detail:t(mine>0n?'othersOweMe':mine<0n?'iOwe':'balanced')+' · '+t('allTime'),metricIcon:'settlements',tone:mine>0n?'money-positive':mine<0n?'money-negative':''}) %>
 </div>
 <section class="panel stack settlement-suggestions">

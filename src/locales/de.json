@@ -470,5 +470,6 @@
   "projectCloseStale": "Die Salden haben sich geändert. Prüfe die aktualisierte Vorschau und bestätige erneut.",
   "projectCloseOutstanding": "Begleiche die offenen Verbindlichkeiten oder bestätige die Übertragung.",
   "projectDebtTransferred": "Offene Verbindlichkeiten wurden an die übergeordnete Gruppe übertragen.",
-  "projectClosedSettled": "Die Untergruppe wurde ohne offene Verbindlichkeiten abgeschlossen."
+  "projectClosedSettled": "Die Untergruppe wurde ohne offene Verbindlichkeiten abgeschlossen.",
+  "sharedSubgroupPaymentScope": "Diese Ansicht berücksichtigt Ausgaben und Zahlungen, die dieser Untergruppe zugeordnet sind. Eine hier erfasste Zahlung wirkt sich auch auf den Gruppensaldo aus. Frühere Gruppenzahlungen ohne Zuordnung sind hier nicht enthalten."
 }

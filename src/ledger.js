@@ -101,11 +101,11 @@ export function ledgerService(db, groups, expenses) {
     ) +
     `
     UNION ALL
-    SELECT sender_membership_id, amount_minor, NULL, date FROM settlements
-      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded
+    SELECT sender_membership_id, amount_minor, NULL, date FROM settlements s
+      WHERE group_id=$groupId AND (CASE WHEN $pool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$pool END) AND reversed_at IS NULL AND id <> $excluded
     UNION ALL
-    SELECT recipient_membership_id, -amount_minor, NULL, date FROM settlements
-      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded
+    SELECT recipient_membership_id, -amount_minor, NULL, date FROM settlements s
+      WHERE group_id=$groupId AND (CASE WHEN $pool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$pool END) AND reversed_at IS NULL AND id <> $excluded
     UNION ALL
     SELECT e.membership_id, CAST(CASE WHEN $pool IS NULL THEN e.signed_amount_minor
       ELSE -e.signed_amount_minor END AS TEXT), NULL, t.date

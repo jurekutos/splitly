@@ -382,7 +382,7 @@ test("spending flags, project visibility, main historical payments and exports r
   await ana
     .get(root + "/statistics?" + range + "&project=4&tab=trends")
     .expect(200);
-  await ana.get(projectRoot + "/1/settlements/new").expect(404);
+  await ana.get(projectRoot + "/1/settlements/new").expect(200);
 
   const mainPay = root + "/settlements/new?from=2&to=1";
   const payForm = await ana.get(mainPay).expect(200);

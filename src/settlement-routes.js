@@ -35,8 +35,6 @@ export function mountSettlements(
     });
 
   scoped.get("/settlements", (req, res) => {
-    if (req.project?.include_in_group_settlements)
-      return render(res, "projectShared", "settlements");
     const outstanding = ledger.overview(req.group.id, pool(req));
     try {
       const { from, to } = req.query;
@@ -63,6 +61,7 @@ export function mountSettlements(
           to: limits.to,
         },
         pool(req),
+        req.group.membership_id,
       );
       return render(res, "settlementList", "settlements", {
         outstanding,
@@ -73,7 +72,12 @@ export function mountSettlements(
       if (!(error instanceof InputError)) throw error;
       return render(res.status(error.status), "settlementList", "settlements", {
         outstanding,
-        listing: settlements.list(req.group.id, {}, pool(req)),
+        listing: settlements.list(
+          req.group.id,
+          {},
+          pool(req),
+          req.group.membership_id,
+        ),
         period: "all",
         error: error.message,
       });
@@ -139,12 +143,6 @@ export function mountSettlements(
     }
   }
 
-  if (projectOnly)
-    scoped.use("/settlements", (req, _res, next) => {
-      if (req.project.include_in_group_settlements)
-        throw new InputError("projectSharedPool", 404);
-      next();
-    });
   scoped.get("/settlements/new", (req, res) => viewForm(req, res));
   scoped.post("/settlements", save);
   scoped.get("/settlements/:settlementId", (req, res) =>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { InputError, positiveId, recordAudit } from "./audit.js";
 import { transaction } from "./db.js";
 import { today, validDate } from "./expenses.js";
+import { mainPool, projectVisible } from "./projects.js";
 import { suggestedTransfers } from "./ledger.js";
 import { decimalString, maxMinor, parseDecimal, precision } from "./money.js";
 
@@ -39,7 +40,7 @@ export function settlementService(db, groups, ledger, projects) {
     JOIN users a ON a.id = sender.user_id
     JOIN group_memberships recipient ON recipient.group_id = s.group_id AND recipient.id = s.recipient_membership_id
     JOIN users b ON b.id = recipient.user_id`;
-  const select = `SELECT s.id, s.currency, s.amount_minor, s.date, s.reversed_at,
+  const select = `SELECT s.id, s.project_id, s.currency, s.amount_minor, s.date, s.reversed_at,
     a.name AS sender_name, b.name AS recipient_name ${memberJoins}`;
 
   const byId =
@@ -76,8 +77,6 @@ export function settlementService(db, groups, ledger, projects) {
       const group = groups.requireGroup(ctx.actor, groupId);
       const project = pool ? projects.requireProject(group, pool) : null;
       if (project?.closed_at) throw new InputError("projectClosedError", 409);
-      if (project?.include_in_group_settlements)
-        throw new InputError("projectSharedPool");
       const previous = id === null ? null : find(groupId, id, pool);
       if (previous) {
         if (previous.reversed_at)
@@ -177,7 +176,7 @@ export function settlementService(db, groups, ledger, projects) {
   return {
     find,
     save,
-    list(groupId, query = {}, pool = null) {
+    list(groupId, query = {}, pool = null, viewer = null) {
       const { from, to, status, member, sort = "newest" } = query;
       const order = new Map([
         ["newest", "s.date DESC, s.id DESC"],
@@ -201,7 +200,8 @@ export function settlementService(db, groups, ledger, projects) {
       const page = Math.min(positiveId(query.page) ?? 1, 1_000_000);
       const rows = db
         .prepare(
-          `${select} WHERE s.group_id = $group AND s.project_id IS $pool
+          `${select} WHERE s.group_id = $group AND (CASE WHEN $pool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$pool END)
+        AND ${projectVisible("s", "$viewer")}
         AND ($from IS NULL OR s.date >= $from) AND ($to IS NULL OR s.date <= $to)
         AND ($member IS NULL OR s.sender_membership_id = $member OR s.recipient_membership_id = $member)
         AND ($status = '' OR ($status = 'active' AND s.reversed_at IS NULL) OR ($status = 'reversed' AND s.reversed_at IS NOT NULL))
@@ -212,6 +212,7 @@ export function settlementService(db, groups, ledger, projects) {
         .all({
           group: groupId,
           pool,
+          viewer,
           from: from || null,
           to: to || null,
           member: who,

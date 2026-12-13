@@ -470,5 +470,6 @@
   "projectCloseStale": "Balances have changed. Review the refreshed preview and confirm again.",
   "projectCloseOutstanding": "Settle the outstanding obligations or confirm the transfer to close.",
   "projectDebtTransferred": "The remaining obligations were moved to the parent group.",
-  "projectClosedSettled": "The subgroup closed with no outstanding obligations."
+  "projectClosedSettled": "The subgroup closed with no outstanding obligations.",
+  "sharedSubgroupPaymentScope": "This view uses expenses and payments assigned to this subgroup. A payment recorded here also affects the group balance. Older group payments without a subgroup are excluded from this view."
 }

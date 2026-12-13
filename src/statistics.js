@@ -1,4 +1,4 @@
-import { groupSpending, projectVisible } from "./projects.js";
+import { groupSpending, mainPool, projectVisible } from "./projects.js";
 import { InputError, positiveId } from "./audit.js";
 import {
   dashboardSpendingChart,
@@ -38,8 +38,10 @@ export function statisticsService(db, groups, ledger, categories, projects) {
     db.prepare(`SELECT a.membership_id, a.amount_minor FROM expenses e
     JOIN expense_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id WHERE ${expenseFilter}`);
   const recentSettlements =
-    db.prepare(`SELECT id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at
-    FROM settlements WHERE group_id = $groupId AND project_id IS $paymentPool AND date BETWEEN $from AND $to
+    db.prepare(`SELECT id, project_id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at
+    FROM settlements s WHERE group_id = $groupId
+    AND (CASE WHEN $paymentPool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$paymentPool END)
+    AND ${projectVisible("s", "$viewer")} AND date BETWEEN $from AND $to
     AND ($member IS NULL OR sender_membership_id = $member OR recipient_membership_id = $member)
     ORDER BY date DESC, id DESC LIMIT $limit OFFSET $offset`);
 
@@ -77,10 +79,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
     const selectedProject = ["default", "regular", "all"].includes(scope)
       ? null
       : projects.requireProject(group, scope);
-    const paymentPool =
-      selectedProject?.include_in_group_settlements === 0
-        ? selectedProject.id
-        : null;
+    const paymentPool = selectedProject?.id ?? null;
     const people = groups.allMembers(groupId);
     const member = query.member ? positiveId(query.member) : null;
     const category = query.category || null;
@@ -166,6 +165,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       to: period.to,
       member,
       paymentPool,
+      viewer: group.membership_id,
       limit: settlementPageSize + 1,
       offset: (page - 1) * settlementPageSize,
     });

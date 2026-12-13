@@ -1,11 +1,20 @@
 <% const root = locals.settlementRoot || groupPath(currentGroup.id) + '/settlements';
    const currency = currentGroup.currency;
+   const paymentUrl = (item) => item.project_id
+     ? groupPath(currentGroup.id) + '/projects/' + item.project_id + '/settlements/' + item.id
+     : root + '/' + item.id;
    const date = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
    const dateLabel = (iso) => date.format(new Date(iso + 'T00:00:00Z'));
    const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Ljubljana' });
 %>
 <% if (screen === 'settlementList') { %>
   <div class="stack settlement-page">
+  <% if (currentProject?.include_in_group_settlements) { %>
+    <p class="hint"><%= t('sharedSubgroupPaymentScope') %></p>
+  <% } %>
+  <% if (currentProject && !currentProject.closed_at) { %>
+    <div><a class="button primary" href="<%= root %>/new" data-panel="modal"><%- include('icon',{name:'plus'}) %><%= t('recordSettlement') %></a></div>
+  <% } %>
   <%- include('ledger-outstanding') %>
   <% const f = listing.filters;
      const activeDates = period === 'custom';
@@ -52,11 +61,11 @@
         <tbody><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %><tr data-record-row>
           <td><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time></td><td><%= item.sender_name %></td><td><%= item.recipient_name %></td>
           <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td><span class="status" data-status="<%= status %>"><%= t(status) %></span></td>
-          <td><a data-panel="drawer" href="<%= root %>/<%= item.id %>"><%= t('details') %></a></td>
+          <td><a data-panel="drawer" href="<%= paymentUrl(item) %>"><%= t('details') %></a></td>
         </tr><% } %></tbody>
       </table>
       <div class="card-list"><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %>
-        <a class="mobile-record" data-panel="drawer" href="<%= root %>/<%= item.id %>">
+        <a class="mobile-record" data-panel="drawer" href="<%= paymentUrl(item) %>">
           <span class="category-icon"><%- include('icon',{name:'settlements'}) %></span>
           <span><strong><%= item.sender_name %> → <%= item.recipient_name %></strong><small><%= dateLabel(item.date) %> · <%= t(status) %></small></span>
           <strong class="amount-cell"><%= money(item.amount_minor,item.currency) %></strong>

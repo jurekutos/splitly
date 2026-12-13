@@ -266,7 +266,7 @@
         <% if (!report.payments.length) { %><p class="hint"><%= t('noSettlements') %></p><% } %>
         <ul class="expense-list analytics-records">
           <% for (const item of report.payments) { const status=item.reversed_at ? 'reversed' : 'active'; %>
-            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %><%= report.paymentPool ? '/projects/'+report.paymentPool : '' %>/settlements/<%= item.id %>">
+            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %><%= item.project_id ? '/projects/'+item.project_id : '' %>/settlements/<%= item.id %>">
               <%= report.names.get(item.sender_membership_id) %> &#8594; <%= report.names.get(item.recipient_membership_id) %></a>
               <p class="hint"><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time> &middot; <span class="status" data-status="<%= status %>"><%= t(status) %></span></p>
             </div><div class="statistics-payment-amount"><span class="hint"><%= t('amount') %></span><strong><%= amount(item.amount_minor) %></strong></div></li>

@@ -70,7 +70,7 @@
               <button name="group" value="<%= currentGroup.id %>"><%= t('dashboard') %></button>
             </form>
           <% } %>
-          <% if (screen === 'settlementList' && !currentProject?.closed_at) { %>
+          <% if (screen === 'settlementList' && !currentProject) { %>
             <a class="button primary" href="<%= locals.settlementRoot || navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
           <% } %>
           <% if (currentGroup && ['expenses','statistics','projectHome'].includes(screen) && !currentProject?.archived_at && !currentProject?.closed_at) { %>

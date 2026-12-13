@@ -27,7 +27,11 @@
   <section class="panel stack">
     <h2><%= t('sharedProjectPool') %></h2>
     <p><%= t('projectSharedPool') %></p>
-    <div><a class="button primary" href="<%= groupRoot %>/settlements"><%= t('settlements') %></a></div>
+    <div class="row">
+      <% if (admin && !currentProject.closed_at) { %>
+        <a class="button primary" href="<%= projectRoot %>/settings#project-settlement-mode"><%= t('projectSettlementOption') %></a>
+      <% } %>
+    </div>
   </section>
 <% } else if (screen === 'projectClose') { %>
   <section class="panel stack project-settings">
@@ -126,7 +130,7 @@
           <p id="project-spending-help" class="hint"><%= t('projectSpendingHelp') %></p>
         </div>
         <div class="project-setting">
-          <label><%= t('projectSettlementOption') %><select name="settlements" aria-describedby="project-settlement-help">
+          <label><%= t('projectSettlementOption') %><select id="project-settlement-mode" name="settlements" aria-describedby="project-settlement-help">
             <option value="1"><%= t('projectWithGroup') %></option><option value="0" <%= String(values.settlements ?? current?.include_in_group_settlements ?? '0') === '0' ? 'selected' : '' %>><%= t('projectSeparate') %></option>
           </select></label>
           <p id="project-settlement-help" class="hint"><%= t('projectSettlementHelp') %></p>
