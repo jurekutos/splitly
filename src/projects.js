@@ -70,6 +70,7 @@ export function projectService(db, groups) {
     return transaction(db, () => {
       const group = groups.requireGroup(ctx.actor, groupId, true);
       const previous = id === null ? null : requireProject(group, id, true);
+      if (previous?.closed_at) throw new InputError("projectClosedError", 409);
       const oldMembers = previous ? memberIds(groupId, id) : [];
       const active = groups.activeMembers(groupId).map(({ id }) => id);
       const selected =
@@ -89,7 +90,11 @@ export function projectService(db, groups) {
       const description =
         typeof body.description === "string" ? body.description.trim() : "";
       const flag = (key) => {
-        const value = body[key] ?? "1";
+        const value =
+          body[key] ??
+          (key === "settlements"
+            ? String(previous?.include_in_group_settlements ?? 0)
+            : "1");
         if (!["0", "1"].includes(value)) throw new InputError();
         return Number(value);
       };
@@ -170,6 +175,7 @@ export function projectService(db, groups) {
     return transaction(db, () => {
       const group = groups.requireGroup(ctx.actor, groupId, true);
       const before = requireProject(group, id, true);
+      if (before.closed_at) throw new InputError("projectClosedError", 409);
       if (Boolean(before.archived_at) === archived) return;
       const now = Date.now();
       db.prepare(

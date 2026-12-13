@@ -1,0 +1,6 @@
+<% if (!entries.length) { %><p class="hint"><%= t('balanced') %></p><% } else { %>
+  <ul class="expense-list"><% for (const item of entries) { %>
+    <li class="row spread"><span><%= names.get(item.from) %> &rarr; <%= names.get(item.to) %></span>
+      <strong><%= money(item.amount,currentGroup.currency) %></strong></li>
+  <% } %></ul>
+<% } %>

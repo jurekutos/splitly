@@ -455,5 +455,20 @@
   "projectSettlementHelp": "Bei der gemeinsamen Abrechnung werden Verbindlichkeiten der Untergruppe in den Saldo der übergeordneten Gruppe einbezogen. Bei getrennter Abrechnung hat die Untergruppe einen eigenen Saldo.",
   "projectSettings": "Einstellungen der Untergruppe",
   "projectRestoreHelp": "Diese Untergruppe ist archiviert. Stelle sie wieder her, um neue Ausgaben zu erfassen.",
-  "projectPeriodSpending": "Ausgaben im Zeitraum"
+  "projectPeriodSpending": "Ausgaben im Zeitraum",
+  "projectClosed": "Abgeschlossen",
+  "closedProjects": "Abgeschlossene Untergruppen",
+  "closeProject": "Untergruppe abschließen",
+  "projectCloseHelp": "Ausgaben und Zahlungen bleiben einsehbar. Neue Einträge und Änderungen werden gesperrt.",
+  "projectPriorPayments": "Erfasste gültige Zahlungen",
+  "projectRemainingDebt": "Offene Verbindlichkeiten",
+  "projectDestination": "Ziel der Übertragung",
+  "projectParentComparison": "Übergeordnete Gruppe vor und nach der Übertragung",
+  "projectSettleFirst": "Zuerst in der Untergruppe abrechnen",
+  "projectTransferClose": "Verbindlichkeiten übertragen und abschließen",
+  "projectClosedError": "Diese Untergruppe ist abgeschlossen. Der Verlauf ist schreibgeschützt.",
+  "projectCloseStale": "Die Salden haben sich geändert. Prüfe die aktualisierte Vorschau und bestätige erneut.",
+  "projectCloseOutstanding": "Begleiche die offenen Verbindlichkeiten oder bestätige die Übertragung.",
+  "projectDebtTransferred": "Offene Verbindlichkeiten wurden an die übergeordnete Gruppe übertragen.",
+  "projectClosedSettled": "Die Untergruppe wurde ohne offene Verbindlichkeiten abgeschlossen."
 }

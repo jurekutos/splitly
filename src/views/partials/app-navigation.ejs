@@ -22,8 +22,8 @@
   </aside>
 <% } else { %>
   <nav class="mobile-nav" aria-label="<%= t('navigation') %>">
-    <% for (const item of ['dashboard','expenses','addExpense','settlements']) { %>
-      <a class="<%= item === 'addExpense' ? 'mobile-add' : '' %>" href="<%= item === 'addExpense' ? (currentGroup ? navUrl('expenses')+'/new' : '/app/groups') : navUrl(item) %>"
+    <% for (const item of ['dashboard','expenses',...(!currentProject?.closed_at && !currentProject?.archived_at ? ['addExpense'] : []),'settlements']) { %>
+      <a class="<%= item === 'addExpense' ? 'mobile-add' : '' %>" href="<%= item === 'addExpense' ? (currentGroup ? navUrl('expenses')+'/new'+(currentProject ? '?project='+currentProject.id : '') : '/app/groups') : navUrl(item) %>"
         <% if (item === 'addExpense' && currentGroup) { %>data-panel="modal"<% } %> <%= navItem === item ? 'aria-current=page' : '' %>>
         <span><%- include('icon', { name:item === 'addExpense' ? 'plus' : item }) %></span><small><%= t(item === 'dashboard' ? 'home' : item === 'addExpense' ? 'addShort' : item) %></small>
       </a>

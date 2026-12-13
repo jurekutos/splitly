@@ -74,10 +74,9 @@ export function settlementService(db, groups, ledger, projects) {
   function save(ctx, groupId, id, body, pool = null) {
     return transaction(db, () => {
       const group = groups.requireGroup(ctx.actor, groupId);
-      if (
-        pool &&
-        projects.requireProject(group, pool).include_in_group_settlements
-      )
+      const project = pool ? projects.requireProject(group, pool) : null;
+      if (project?.closed_at) throw new InputError("projectClosedError", 409);
+      if (project?.include_in_group_settlements)
         throw new InputError("projectSharedPool");
       const previous = id === null ? null : find(groupId, id, pool);
       if (previous) {
@@ -290,7 +289,8 @@ export function settlementService(db, groups, ledger, projects) {
     reverse(ctx, groupId, id, version, pool = null) {
       transaction(db, () => {
         const group = groups.requireGroup(ctx.actor, groupId);
-        if (pool) projects.requireProject(group, pool);
+        if (pool && projects.requireProject(group, pool).closed_at)
+          throw new InputError("projectClosedError", 409);
         const payment = find(groupId, id, pool);
         if (payment.reversed_at)
           throw new InputError("settlementReversed", 409);

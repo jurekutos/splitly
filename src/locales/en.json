@@ -455,5 +455,20 @@
   "projectSettlementHelp": "When settled together with the group, subgroup obligations are combined with the parent group’s settlement balance. Otherwise, the subgroup has a separate balance.",
   "projectSettings": "Subgroup settings",
   "projectRestoreHelp": "This subgroup is archived. Restore it to allow new expenses.",
-  "projectPeriodSpending": "Spending in this period"
+  "projectPeriodSpending": "Spending in this period",
+  "projectClosed": "Closed",
+  "closedProjects": "Closed subgroups",
+  "closeProject": "Close subgroup",
+  "projectCloseHelp": "Closing keeps expenses and payments available for review and locks further entries and edits.",
+  "projectPriorPayments": "Recorded active payments",
+  "projectRemainingDebt": "Remaining obligations",
+  "projectDestination": "Transfer destination",
+  "projectParentComparison": "Parent group before and after transfer",
+  "projectSettleFirst": "Settle within subgroup first",
+  "projectTransferClose": "Transfer obligations and close",
+  "projectClosedError": "This subgroup is closed. Its history is read-only.",
+  "projectCloseStale": "Balances have changed. Review the refreshed preview and confirm again.",
+  "projectCloseOutstanding": "Settle the outstanding obligations or confirm the transfer to close.",
+  "projectDebtTransferred": "The remaining obligations were moved to the parent group.",
+  "projectClosedSettled": "The subgroup closed with no outstanding obligations."
 }

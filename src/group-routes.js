@@ -5,6 +5,7 @@ import { groupService, inviteHash } from "./groups.js";
 import { currencies, decimalString, moneyLabel, precision } from "./money.js";
 import { receiptUpload, sanitizeReceipts } from "./receipts.js";
 import { formatMemberCount, locales } from "./i18n.js";
+import { subgroupClosure } from "./subgroup-closure.js";
 import { projectService } from "./projects.js";
 import { expensePeriod, ledgerService } from "./ledger.js";
 import { settlementService } from "./settlements.js";
@@ -36,6 +37,7 @@ export function mountGroups(
   const projects = projectService(db, groups);
   const expenses = expenseService(db, groups, projects);
   const ledger = ledgerService(db, groups, expenses);
+  const closure = subgroupClosure(db, groups, projects, ledger);
   const settlements = settlementService(db, groups, ledger, projects);
   const statistics = statisticsService(
     db,
@@ -333,6 +335,8 @@ export function mountGroups(
       : null;
     if (selection && !selectedProject && req.method === "GET")
       throw new InputError("notFound", 404);
+    if (selectedProject?.closed_at && req.method === "GET")
+      throw new InputError("projectClosedError", 409);
     if (!previous && selectedProject?.archived_at && req.method === "GET")
       throw new InputError("projectArchivedError", 409);
     const form = expenses.form(
@@ -393,8 +397,15 @@ export function mountGroups(
   );
   scoped.param("expenseId", (req, _res, next, expenseId) => {
     const expense = expenses.find(id(req), expenseId, true);
-    if (expense.project_id)
-      projects.requireProject(req.group, expense.project_id);
+    if (expense.project_id) {
+      const project = projects.requireProject(req.group, expense.project_id);
+      req.expenseProject = project;
+      if (
+        project.closed_at &&
+        (req.method !== "GET" || /\/(edit|delete)$/.test(req.path))
+      )
+        throw new InputError("projectClosedError", 409);
+    }
     next();
   });
   const visibleExpenseHistory = (req, expenseId) => {
@@ -433,6 +444,7 @@ export function mountGroups(
     if (confirmed) delete req.session.savedExpense;
     render(res, "expenseDetail", "expenseDetail", {
       ...details,
+      expenseClosed: Boolean(req.expenseProject?.closed_at),
       members: groups.allMembers(id(req)),
       notice: confirmed ? "saved" : null,
     });
@@ -505,7 +517,11 @@ export function mountGroups(
       req.session.savedExpense = { groupId: id(req), expenseId };
       res.redirect(303, base(req) + "/expenses/" + expenseId);
     } catch (error) {
-      if (!(error instanceof InputError) || error.status === 404) throw error;
+      if (
+        !(error instanceof InputError) ||
+        ([404, 409].includes(error.status) && error.message !== "staleExpense")
+      )
+        throw error;
       const latest =
         error.status === 409 ? expenses.find(id(req), previous.id) : previous;
       expenseView(req, res, latest, error.message, error.status);
@@ -558,13 +574,22 @@ export function mountGroups(
   };
   scoped.get("/projects", (req, res) => {
     const projectPeriod = expensePeriod(req.query);
-    const archived = req.query.status === "archived";
+    const status = ["archived", "closed"].includes(req.query.status)
+      ? req.query.status
+      : "active";
     render(res, "projects", "projects", {
       projectPeriod,
-      archived,
+      projectStatus: status,
       projectList: projects
         .list(req.group, projectPeriod, true)
-        .filter((project) => Boolean(project.archived_at) === archived),
+        .filter(
+          (project) =>
+            (project.closed_at
+              ? "closed"
+              : project.archived_at
+                ? "archived"
+                : "active") === status,
+        ),
     });
   });
   scoped.get("/projects/new", (req, res) => {
@@ -594,12 +619,25 @@ export function mountGroups(
       res.locals.projectAccess = projects
         .memberIds(id(req), req.project.id)
         .includes(req.group.membership_id);
+      if (res.locals.projectAccess && req.project.close_mode === "transfer") {
+        res.locals.closureTransfers = closure.details(id(req), req.project.id);
+        res.locals.closureNames = new Map(
+          groups.allMembers(id(req)).map(({ id, name }) => [id, name]),
+        );
+      }
       next();
     },
     projectRouter,
   );
   projectRouter.get("/", (req, res) => {
-    const projectPeriod = expensePeriod(req.query);
+    const allTime =
+      req.query.preset === "all" ||
+      !["preset", "month", "period"].some(
+        (key) => req.query[key] !== undefined,
+      );
+    const projectPeriod = allTime
+      ? { preset: "all", from: "1000-01-01", to: "9999-12-31" }
+      : expensePeriod(req.query);
     const project = projects
       .list(req.group, projectPeriod)
       .find((p) => p.id === req.project.id);
@@ -640,6 +678,36 @@ export function mountGroups(
       items: expenses.deleted(id(req), req.group.membership_id, req.project.id),
     }),
   );
+  function closePage(req, res, error = null) {
+    groups.requireGroup(req.user.id, id(req), true);
+    if (req.project.closed_at) return res.redirect(303, projectBase(req));
+    return render(
+      res.status(error?.status ?? 200),
+      "projectClose",
+      "closeProject",
+      {
+        preview: closure.preview(req.group, req.project),
+        error: error?.message ?? null,
+      },
+    );
+  }
+  projectRouter.get("/close", (req, res) => closePage(req, res));
+  projectRouter.post("/close", (req, res) => {
+    try {
+      closure.close(
+        ctx(req),
+        id(req),
+        req.project.id,
+        req.body.mode,
+        req.body.preview,
+      );
+      return res.redirect(303, projectBase(req));
+    } catch (error) {
+      if (!(error instanceof InputError) || ![409, 422].includes(error.status))
+        throw error;
+      return closePage(req, res, error);
+    }
+  });
   projectRouter.get("/settings", (req, res) => projectEdit(req, res));
   projectRouter.post("/settings", saveProject);
   for (const action of ["archive", "restore"])

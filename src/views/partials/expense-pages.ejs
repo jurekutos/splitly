@@ -108,12 +108,12 @@
   </section>
 <% } else if (screen === 'expenseDetail') { %>
   <div class="row expense-actions">
-    <a class="button primary" data-panel-link href="<%= root %>/<%= expense.id %>/edit"><%= t('editExpense') %></a>
+    <% if (!expenseClosed) { %><a class="button primary" data-panel-link href="<%= root %>/<%= expense.id %>/edit"><%= t('editExpense') %></a><% } %>
     <details class="expense-more">
       <summary aria-label="<%= t('actions') %>"><span aria-hidden="true">&#8943;</span></summary>
       <div>
         <a href="<%= root %>/<%= expense.id %>/history" data-expense-history><%= t('expenseHistory') %></a>
-        <a class="danger" data-panel-link href="<%= root %>/<%= expense.id %>/delete"><%= t('deleteExpense') %></a>
+        <% if (!expenseClosed) { %><a class="danger" data-panel-link href="<%= root %>/<%= expense.id %>/delete"><%= t('deleteExpense') %></a><% } %>
       </div>
     </details>
     <a class="expense-back" href="<%= root %>"><%= t('expenses') %></a>

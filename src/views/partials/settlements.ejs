@@ -129,7 +129,7 @@
   </section>
 <% } else { %>
   <div class="row expense-actions">
-    <% if (!payment.reversed_at) { %>
+    <% if (!payment.reversed_at && !currentProject?.closed_at) { %>
       <a class="button primary" data-panel-link href="<%= root %>/<%= payment.id %>/edit"><%= t('editSettlement') %></a>
     <details class="expense-more">
       <summary aria-label="<%= t('actions') %>"><span aria-hidden="true">&#8943;</span></summary>

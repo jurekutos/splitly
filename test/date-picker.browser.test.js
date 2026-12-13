@@ -727,6 +727,37 @@ test(
         await click("[data-project-confirm-open]");
         await click(restore + " button[name=confirm]");
         await wait(find(archive));
+        await navigate(trip);
+        assert.equal(
+          await evaluate(find('select[name="preset"]') + ".value"),
+          "all",
+        );
+        const projectExpense = addExpense.run(
+          "Subgroup lodging",
+          "2026-10-05",
+          "groceries",
+        ).lastInsertRowid;
+        allocate.run(projectExpense, projectExpense);
+        db.prepare("UPDATE expenses SET project_id=1 WHERE id=?").run(
+          projectExpense,
+        );
+        await navigate(trip + "/settlements");
+        await click('a[data-panel="modal"][href*="/settlements/new?"]');
+        await wait(find("[data-panel-body] form[data-settlement-form]"));
+        await type("[data-panel-body] [name=amount]", "5");
+        await click(
+          "[data-panel-body] form[data-settlement-form] button.primary",
+        );
+        await wait("!document.querySelector('[data-remote-panel][open]')");
+        const closeLink = 'a[href="' + trip + '/close"]';
+        await click(closeLink);
+        await wait(find("button[name=mode][value=transfer]"));
+        assert.equal(
+          db
+            .prepare("SELECT amount_minor FROM settlements WHERE project_id=1")
+            .get().amount_minor,
+          500,
+        );
         await call("Emulation.setDeviceMetricsOverride", {
           width: 360,
           height: 820,
@@ -754,6 +785,13 @@ test(
             ),
             width + "px project settings",
           );
+          await navigate(trip + "/close");
+          assert.ok(
+            await evaluate(
+              "document.documentElement.scrollWidth <= innerWidth",
+            ),
+            width + "px closing preview",
+          );
         }
         await call("Emulation.setDeviceMetricsOverride", {
           width: 360,
@@ -771,13 +809,19 @@ test(
           await wait("document.documentElement.lang === " + quote(locale));
           const menuLink = find('.mobile-more a[href="' + list + '"]');
           assert.equal(await evaluate(menuLink + ".textContent.trim()"), label);
+          const confirmation = await evaluate(
+            find("button[name=mode]") + ".textContent.trim()",
+          );
+          assert.ok(
+            confirmation.length > 10 && confirmation !== "projectTransferClose",
+          );
         }
         for (const theme of ["light", "dark"]) {
           await evaluate("localStorage.setItem('splitly-theme-mode','system')");
           await call("Emulation.setEmulatedMedia", {
             features: [{ name: "prefers-color-scheme", value: theme }],
           });
-          await navigate(trip + "/expenses");
+          await navigate(trip + "/close");
           assert.equal(
             await evaluate("document.documentElement.dataset.theme"),
             theme,
@@ -795,6 +839,30 @@ test(
             ),
           );
         }
+        await evaluate(find("button[name=mode]") + ".focus()");
+        assert.ok(
+          await evaluate("document.activeElement.matches('button[name=mode]')"),
+        );
+        await click("button[name=mode]");
+        await wait("location.pathname === " + quote(trip));
+        await wait(find(".project-lifecycle"));
+        assert.equal(
+          db.prepare("SELECT close_mode FROM projects WHERE id=1").get()
+            .close_mode,
+          "transfer",
+        );
+        await navigate(trip + "/settlements");
+        await wait(
+          find('a[href^="' + trip + '/settlements/"][data-panel="drawer"]'),
+        );
+        assert.equal(
+          await evaluate(
+            "Boolean(" +
+              find('header a[href="' + trip + '/settlements/new"]') +
+              ")",
+          ),
+          false,
+        );
       },
     );
   },

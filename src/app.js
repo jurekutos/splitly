@@ -19,6 +19,9 @@ function safeReturn(path) {
   return (
     typeof path === "string" &&
     (safePages.has(path) ||
+      /^\/app\/groups\/[1-9]\d*\/projects(?:\/new|\/[1-9]\d*(?:\/close|\/settings|\/expenses(?:\/deleted)?|\/settlements(?:\/new|\/[1-9]\d*(?:\/edit|\/history|\/reverse)?)?)?)?$/.test(
+        path,
+      ) ||
       /^\/app\/groups\/[1-9]\d*(?:\/manage|\/expenses(?:\/new|\/deleted|\/[1-9]\d*(?:\/edit|\/history|\/delete)?)?|\/settlements(?:\/new|\/[1-9]\d*(?:\/edit|\/history|\/reverse)?)?|\/statistics(?:\/export)?)?$/.test(
         path,
       ))

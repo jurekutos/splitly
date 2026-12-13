@@ -347,7 +347,8 @@ export function expenseService(db, groups, projects) {
           .list(group)
           .filter(
             (project) =>
-              !project.archived_at || project.id === previous?.project_id,
+              !project.closed_at &&
+              (!project.archived_at || project.id === previous?.project_id),
           ),
         defaultCategory: categorySet.has(lastCategory) ? lastCategory : "other",
         method,
@@ -389,8 +390,11 @@ export function expenseService(db, groups, projects) {
         const previous = id === null ? null : find(groupId, id);
         if (previous && positiveId(body.version) !== previous.version)
           throw new InputError("staleExpense", 409);
-        if (previous?.project_id)
-          projects.requireProject(group, previous.project_id);
+        if (
+          previous?.project_id &&
+          projects.requireProject(group, previous.project_id).closed_at
+        )
+          throw new InputError("projectClosedError", 409);
         const rawProject = body.project;
         const projectId =
           rawProject === undefined
@@ -402,6 +406,7 @@ export function expenseService(db, groups, projects) {
           throw new InputError("projectMembersError");
         if (projectId) {
           const target = projects.requireProject(group, projectId);
+          if (target.closed_at) throw new InputError("projectClosedError", 409);
           if (target.archived_at && previous?.project_id !== projectId)
             throw new InputError("projectArchivedError");
         }
@@ -531,8 +536,11 @@ export function expenseService(db, groups, projects) {
       transaction(db, () => {
         const group = groups.requireGroup(ctx.actor, groupId);
         const expense = find(groupId, id);
-        if (expense.project_id)
-          projects.requireProject(group, expense.project_id);
+        if (
+          expense.project_id &&
+          projects.requireProject(group, expense.project_id).closed_at
+        )
+          throw new InputError("projectClosedError", 409);
         if (positiveId(version) !== expense.version)
           throw new InputError("staleExpense", 409);
         db.prepare(

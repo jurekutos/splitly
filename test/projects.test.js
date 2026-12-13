@@ -108,7 +108,7 @@ test("migration preserves existing expenses, allocations and settlements and rej
     );
     const migrations = new URL("../src/migrations/", import.meta.url);
     for (const file of readdirSync(migrations)
-      .filter((file) => /^00[1-5]_/.test(file))
+      .filter((file) => /^00[1-6]_/.test(file))
       .sort()) {
       old.exec(readFileSync(new URL(file, migrations), "utf8"));
       old.prepare("INSERT INTO schema_migrations VALUES (?)").run(file);
@@ -122,12 +122,30 @@ test("migration preserves existing expenses, allocations and settlements and rej
         VALUES (1,1,'admin',1),(1,2,'member',1),(2,1,'admin',1);
     `);
     seedOldExpenses(old);
+    old.exec(
+      "INSERT INTO projects (group_id,name,created_by,created_at,updated_at,archived_at) VALUES (1,'Archived before migration',1,1,1,1)",
+    );
   } finally {
     old.close();
   }
   const db = openDatabase(path);
   try {
     assert.equal(net(db), 15000n);
+    assert.deepEqual(
+      Object.values(
+        db
+          .prepare(
+            "SELECT archived_at, closed_at, include_in_group_settlements FROM projects WHERE id=1",
+          )
+          .get(),
+      ),
+      [1, null, 1],
+    );
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM subgroup_transfers").get().n,
+      0,
+    );
+
     assert.equal(
       db.prepare("SELECT project_id FROM expenses").get().project_id,
       null,
@@ -140,12 +158,12 @@ test("migration preserves existing expenses, allocations and settlements and rej
     db.exec(
       "INSERT INTO projects (group_id,name,created_by,created_at,updated_at) VALUES (2,'Foreign',1,1,1)",
     );
-    assert.throws(() => db.exec("UPDATE expenses SET project_id=1 WHERE id=1"));
+    assert.throws(() => db.exec("UPDATE expenses SET project_id=2 WHERE id=1"));
     assert.throws(() =>
-      db.exec("INSERT INTO project_members VALUES (2,1,2,1)"),
+      db.exec("INSERT INTO project_members VALUES (2,2,2,1)"),
     );
     assert.throws(() =>
-      db.exec("UPDATE settlements SET project_id=1 WHERE id=1"),
+      db.exec("UPDATE settlements SET project_id=2 WHERE id=1"),
     );
   } finally {
     db.close();
@@ -160,7 +178,10 @@ test("migration preserves existing expenses, allocations and settlements and rej
 
 test("project pages, settings, expenses and both settlement pools work through authenticated routes", async (t) => {
   const { db, ana, vid, other } = await fixture(t);
-  await post(ana, projectRoot, projectRoot + "/new", { name: "October Trip" });
+  await post(ana, projectRoot, projectRoot + "/new", {
+    name: "October Trip",
+    settlements: "1",
+  });
   const trip = projectRoot + "/1";
   assert.deepEqual(
     db
@@ -453,4 +474,248 @@ test("spending flags, project visibility, main historical payments and exports r
     .get(download + "xlsx")
     .expect(200)
     .expect("Content-Type", /spreadsheetml/);
+});
+
+test("closing transfers only the remaining signed debt, is idempotent and locks subgroup history", async (t) => {
+  const { db, ana, vid } = await fixture(t);
+  await post(ana, projectRoot, projectRoot + "/new", { name: "Holiday" });
+  const trip = projectRoot + "/1";
+  assert.deepEqual(
+    Object.values(
+      db
+        .prepare(
+          "SELECT include_in_group_spending, include_in_group_settlements FROM projects",
+        )
+        .get(),
+    ),
+    [1, 0],
+  );
+  await post(
+    ana,
+    root + "/expenses",
+    root + "/expenses/new?project=1",
+    expenseFields({ title: "Holiday costs", amount: "250", project: "1" }),
+  );
+  const overview = await ana.get(trip).expect(200);
+  assert.match(overview.text, /value="all" selected/);
+  assert.match(overview.text, /Holiday costs/);
+  assert.equal(net(db) ?? 0n, 0n);
+  assert.equal(net(db, 1), 12500n);
+  const closeUrl = trip + "/close";
+  const old = await ana.get(closeUrl).expect(200);
+  await vid.get(closeUrl).expect(403);
+  const paymentUrl = trip + "/settlements/new?from=2&to=1";
+  const payment = await ana.get(paymentUrl).expect(200);
+  await post(ana, trip + "/settlements", paymentUrl, {
+    from: 2,
+    to: 1,
+    amount: "50",
+    date,
+    submissionKey: hidden(payment, "submissionKey"),
+  });
+  assert.equal(net(db, 1), 7500n);
+  const stale = await post(
+    ana,
+    closeUrl,
+    closeUrl,
+    { mode: "transfer", preview: hidden(old, "preview") },
+    409,
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM subgroup_transfers").get().n,
+    0,
+  );
+  const fresh = hidden(stale, "preview");
+  await post(ana, closeUrl, closeUrl, { mode: "settled", preview: fresh }, 422);
+  const rawBefore = db.prepare("SELECT * FROM expenses").all();
+  const paidBefore = db.prepare("SELECT * FROM settlements").all();
+  const submit = {
+    mode: "transfer",
+    preview: fresh,
+    amount: "9999",
+    destination: "999",
+  };
+  db.exec(
+    "CREATE TRIGGER reject_test_close BEFORE UPDATE OF closed_at ON projects BEGIN SELECT RAISE(ABORT,'test rollback'); END",
+  );
+  await post(ana, closeUrl, closeUrl, submit, 500);
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM subgroup_transfers").get().n,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM subgroup_transfer_entries").get().n,
+    0,
+  );
+  assert.equal(net(db, 1), 7500n);
+  db.exec("DROP TRIGGER reject_test_close");
+  await post(ana, closeUrl, closeUrl, submit);
+  await ana
+    .post(closeUrl)
+    .type("form")
+    .send({ _csrf: hidden(stale, "_csrf"), ...submit })
+    .expect(303);
+  assert.equal(net(db), 7500n);
+  assert.equal(net(db, 1), 0n);
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT signed_amount_minor FROM subgroup_transfer_entries ORDER BY membership_id",
+      )
+      .all()
+      .map((row) => row.signed_amount_minor),
+    [7500, -7500],
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM subgroup_transfers").get().n,
+    1,
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM audit_events WHERE entity_kind='project' AND action='close'",
+      )
+      .get().n,
+    1,
+  );
+  assert.deepEqual(db.prepare("SELECT * FROM expenses").all(), rawBefore);
+  assert.deepEqual(db.prepare("SELECT * FROM settlements").all(), paidBefore);
+  await ana
+    .get(root + "/expenses/1")
+    .expect(200)
+    .expect(/Holiday costs/);
+  await ana.get(root + "/expenses/1/edit").expect(409);
+  await ana.get(trip + "/settlements/1").expect(200);
+  await ana.get(trip + "/settlements/1/edit").expect(409);
+  await ana.get(trip + "/settlements/new").expect(409);
+  await post(
+    ana,
+    trip + "/settlements/1/reverse",
+    trip + "/settlements/1",
+    { confirm: "yes", version: 1 },
+    409,
+  );
+  await post(
+    ana,
+    trip + "/restore",
+    trip + "/settings",
+    { confirm: "yes" },
+    409,
+  );
+  await post(
+    ana,
+    root + "/expenses",
+    root + "/expenses/new",
+    expenseFields({ project: "1" }),
+    409,
+  );
+  await ana
+    .get(projectRoot + "?status=closed")
+    .expect(200)
+    .expect(/Holiday/);
+  const csv = await ana
+    .get(root + "/statistics/export?period=all&format=csv")
+    .expect(200);
+  assert.equal(
+    csv.text
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('"subgroup_debt_transfer"')).length,
+    2,
+  );
+  assert.equal(
+    csv.text.split(/\r?\n/).filter((line) => line.startsWith('"expense"'))
+      .length,
+    1,
+  );
+  await ana
+    .get(root + "/statistics/export?period=all&format=xlsx")
+    .expect(200)
+    .expect("Content-Type", /spreadsheetml/);
+  await ana
+    .get(root + "/settlements/new?from=2&to=1")
+    .expect(200)
+    .expect(/value="75\.00"/);
+});
+
+test("shared, zero and archived closures preserve exact vectors across at least three members", async (t) => {
+  const { db, ana } = await fixture(t);
+  db.exec(
+    "INSERT INTO group_memberships (group_id,user_id,role,joined_at) VALUES (1,3,'member',1)",
+  );
+  for (const [name, settlements] of [
+    ["Shared", "1"],
+    ["Zero", "0"],
+    ["Archived", "0"],
+  ])
+    await post(ana, projectRoot, projectRoot + "/new", { name, settlements });
+  const add = root + "/expenses";
+  await post(
+    ana,
+    add,
+    add + "/new",
+    expenseFields({ project: "1", amount: "200", participants: ["2"] }),
+  );
+  await post(
+    ana,
+    add,
+    add + "/new",
+    expenseFields({
+      project: "3",
+      amount: "150.01",
+      payer: "2",
+      participants: ["1", "3"],
+    }),
+  );
+  await post(
+    ana,
+    add,
+    add + "/new",
+    expenseFields({ project: "2", amount: "40" }),
+  );
+  const payUrl = projectRoot + "/2/settlements/new?from=2&to=1";
+  const payPage = await ana.get(payUrl).expect(200);
+  await post(ana, projectRoot + "/2/settlements", payUrl, {
+    from: 2,
+    to: 1,
+    amount: "20",
+    date,
+    submissionKey: hidden(payPage, "submissionKey"),
+  });
+  assert.equal(net(db), 20000n);
+  for (const [id, mode] of [
+    [1, "shared"],
+    [2, "settled"],
+    [3, "transfer"],
+  ]) {
+    const path = projectRoot + "/" + id;
+    if (id === 3) {
+      await post(ana, path + "/archive", path + "/settings", {
+        confirm: "yes",
+      });
+      assert.equal(net(db), 20000n);
+    }
+    const page = await ana.get(path + "/close").expect(200);
+    await post(ana, path + "/close", path + "/close", {
+      mode,
+      preview: hidden(page, "preview"),
+    });
+  }
+  const ledger = ledgerService(db, groupService(db), {
+    list: () => ({ items: [] }),
+  });
+  const main = ledger.allTime(1);
+  assert.equal(main.get(1), 12499n);
+  assert.equal(main.get(2), -4999n);
+  assert.equal(main.get(3), -7500n);
+  assert.equal(
+    [...main.values()].reduce((a, b) => a + b, 0n),
+    0n,
+  );
+  assert.equal(ledger.overview(1, 3).totalDebt, 0n);
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM subgroup_transfers").get().n,
+    1,
+  );
+  assert.equal(ledger.dashboard(1, { month: "2025-10" }, 1).total, 39001n);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

@@ -70,10 +70,10 @@
               <button name="group" value="<%= currentGroup.id %>"><%= t('dashboard') %></button>
             </form>
           <% } %>
-          <% if (screen === 'settlementList') { %>
+          <% if (screen === 'settlementList' && !currentProject?.closed_at) { %>
             <a class="button primary" href="<%= locals.settlementRoot || navUrl('settlements') %>/new" data-panel="modal"><%- include('partials/icon',{name:'plus'}) %><%= t('recordSettlement') %></a>
           <% } %>
-          <% if (currentGroup && ['expenses','statistics','projectHome'].includes(screen) && !currentProject?.archived_at) { %>
+          <% if (currentGroup && ['expenses','statistics','projectHome'].includes(screen) && !currentProject?.archived_at && !currentProject?.closed_at) { %>
             <a class="button primary desktop-add" href="<%= navUrl('expenses') %>/new<%= currentProject ? '?project='+currentProject.id : '' %>" data-panel="modal"><%- include('partials/icon', {name:'plus'}) %><%= t('addExpense') %></a>
           <% } %>
         </header>
@@ -86,6 +86,16 @@
           </nav>
         <% } %>
         <div data-page-content>
+        <% if (currentProject?.closed_at) { %>
+          <section class="panel stack project-lifecycle">
+            <h2><%= t('projectClosed') %></h2>
+            <time class="hint" datetime="<%= new Date(currentProject.closed_at).toISOString() %>"><%= new Intl.DateTimeFormat(locale, {dateStyle:'medium',timeZone:'Europe/Ljubljana'}).format(currentProject.closed_at) %></time>
+            <p><%= t(currentProject.close_mode === 'transfer' ? 'projectDebtTransferred' : currentProject.close_mode === 'shared' ? 'projectSharedPool' : 'projectClosedSettled') %></p>
+            <% if (locals.closureTransfers?.length) { %><%- include('partials/project-transfer-list',{entries:closureTransfers,names:closureNames}) %><% } %>
+          </section>
+        <% } else if (currentProject && projectAccess && currentGroup.role === 'admin' && ['projectHome','projectSettings','projectShared','settlementList'].includes(screen)) { %>
+          <p><a class="button" href="<%= projectRoot %>/close"><%= t('closeProject') %></a></p>
+        <% } %>
         <%- include('partials/feedback') %>
         <% if (screen === 'dashboard') { %>
           <section class="panel onboarding">

@@ -89,6 +89,5 @@
 
 <section class="panel stack dashboard-projects">
   <div class="row spread"><h2><%= t('activeProjects') %></h2><a href="<%= groupPath(currentGroup.id) %>/projects"><%= t('viewProjects') %></a></div>
-  <% const projectParams = new URLSearchParams({preset:ledgerView.period.preset || 'custom',from:ledgerView.period.from,to:ledgerView.period.to}); %>
-  <%- include('project-cards',{items:ledgerView.projects,scopedParams:projectParams}) %>
+  <%- include('project-cards',{items:ledgerView.projects}) %>
 </section>

@@ -105,7 +105,12 @@ export function ledgerService(db, groups, expenses) {
       WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded
     UNION ALL
     SELECT recipient_membership_id, -amount_minor, NULL, date FROM settlements
-      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded`;
+      WHERE group_id=$groupId AND project_id IS $pool AND reversed_at IS NULL AND id <> $excluded
+    UNION ALL
+    SELECT e.membership_id, CAST(CASE WHEN $pool IS NULL THEN e.signed_amount_minor
+      ELSE -e.signed_amount_minor END AS TEXT), NULL, t.date
+    FROM subgroup_transfers t JOIN subgroup_transfer_entries e ON e.transfer_id=t.id
+    WHERE t.group_id=$groupId AND ($pool IS NULL OR t.project_id=$pool)`;
   const allEntries = db.prepare(allEntriesSql);
   const orderedEntries = db.prepare(
     `SELECT member_id, amount, date FROM (${allEntriesSql}) WHERE date <= $end ORDER BY date`,

@@ -3,8 +3,8 @@
   <% for (const item of items) {
     const target = groupPath(currentGroup.id)+'/projects/'+item.id;
   %><article class="panel stack project-card">
-    <div class="project-card-heading"><h3><a href="<%= item.accessible ? target + (scopedParams ? '?'+scopedParams : '') : target+'/settings' %>"><%= item.name %></a></h3>
-      <span class="status"><%= t(item.archived_at ? 'projectArchived' : 'active') %></span></div>
+    <div class="project-card-heading"><h3><a href="<%= item.accessible ? target : target+'/settings' %>"><%= item.name %></a></h3>
+      <span class="status"><%= t(item.closed_at ? 'projectClosed' : item.archived_at ? 'projectArchived' : 'active') %></span></div>
     <% if (item.description) { %><p class="hint expense-memo"><%= item.description %></p><% } %>
     <p class="hint"><%= memberCountLabel(item.memberCount) %> &middot; <%= t(item.include_in_group_settlements ? 'projectWithGroup' : 'projectSeparate') %></p>
     <% if (item.total !== null) { %><div class="project-card-spending"><span class="hint"><%= t('projectPeriodSpending') %></span><strong class="amount-cell"><%= money(item.total,currentGroup.currency) %></strong></div><% } %>

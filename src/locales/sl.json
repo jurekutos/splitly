@@ -457,5 +457,20 @@
   "projectSettlementHelp": "Pri skupnih poravnavah se obveznosti podskupine vključijo v stanje nadrejene skupine. Pri ločenih poravnavah ima podskupina svoje stanje.",
   "projectSettings": "Nastavitve podskupine",
   "projectRestoreHelp": "Podskupina je arhivirana. Obnovi jo, da ponovno omogočiš vnos stroškov.",
-  "projectPeriodSpending": "Poraba v obdobju"
+  "projectPeriodSpending": "Poraba v obdobju",
+  "projectClosed": "Zaključena",
+  "closedProjects": "Zaključene podskupine",
+  "closeProject": "Zaključi podskupino",
+  "projectCloseHelp": "Po zaključku ostanejo stroški in plačila na voljo za pregled. Vnos in urejanje se zapreta.",
+  "projectPriorPayments": "Zabeležena veljavna plačila",
+  "projectRemainingDebt": "Preostale obveznosti",
+  "projectDestination": "Prenos v skupino",
+  "projectParentComparison": "Pred in po prenosu v skupino",
+  "projectSettleFirst": "Najprej poravnaj v podskupini",
+  "projectTransferClose": "Prenesi obveznosti in zaključi",
+  "projectClosedError": "Podskupina je zaključena. Zgodovina je samo za branje.",
+  "projectCloseStale": "Stanje se je spremenilo. Preglej osvežen predogled in ponovno potrdi.",
+  "projectCloseOutstanding": "Pred zaključkom poravnaj obveznosti ali potrdi njihov prenos.",
+  "projectDebtTransferred": "Preostale obveznosti so bile prenesene v nadrejeno skupino.",
+  "projectClosedSettled": "Podskupina je bila zaključena brez odprtih obveznosti."
 }

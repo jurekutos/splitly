@@ -15,7 +15,7 @@ export function mountSettlements(
     const view = ledger.dashboard(req.group.id, query, req.group.membership_id);
     view.projects = projects
       .list(req.group, view.period)
-      .filter((p) => !p.archived_at)
+      .filter((p) => !p.archived_at && !p.closed_at)
       .slice(0, 4);
     return view;
   }
@@ -81,6 +81,7 @@ export function mountSettlements(
   });
 
   function viewForm(req, res, payment = null, validation = null) {
+    if (req.project?.closed_at) throw new InputError("projectClosedError", 409);
     if (payment?.reversed_at) throw new InputError("settlementReversed", 409);
     const form = settlements.form(req.group, payment, req.query, pool(req));
     if (validation && validation.status !== 409) {
@@ -126,7 +127,7 @@ export function mountSettlements(
       if (
         !(error instanceof InputError) ||
         error.status === 404 ||
-        error.message === "settlementReversed"
+        ["settlementReversed", "projectClosedError"].includes(error.message)
       )
         throw error;
       return viewForm(
@@ -168,6 +169,7 @@ export function mountSettlements(
     ),
   );
   scoped.get("/settlements/:settlementId/reverse", (req, res) => {
+    if (req.project?.closed_at) throw new InputError("projectClosedError", 409);
     const payment = settlements.find(
       req.group.id,
       req.params.settlementId,

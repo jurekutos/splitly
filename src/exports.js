@@ -122,6 +122,38 @@ const files = [
       r.project_name,
     ],
   },
+  {
+    sheet: "Debt transfers",
+    kind: "subgroup_debt_transfer",
+    columns: [
+      "date",
+      "project_id",
+      "project_name",
+      "transfer_id",
+      "destination_group_id",
+      "transfer_membership_id",
+      "signed_amount",
+      "currency",
+      "recorded_by",
+    ],
+    sql: `SELECT t.id,t.date,t.group_id,t.project_id,p.name AS project_name,g.currency,
+      e.membership_id,CAST(e.signed_amount_minor AS TEXT) AS amount,u.name AS recorded_by
+      FROM subgroup_transfers t JOIN subgroup_transfer_entries e ON e.transfer_id=t.id
+      JOIN projects p ON p.id=t.project_id JOIN groups g ON g.id=t.group_id JOIN users u ON u.id=t.created_by
+      WHERE t.group_id=? AND t.date BETWEEN coalesce(?,t.date) AND coalesce(?,t.date)
+        AND ${projectVisible("t", "?")} ORDER BY t.date,t.id,e.membership_id`,
+    row: (r) => [
+      r.date,
+      r.project_id,
+      r.project_name,
+      r.id,
+      r.group_id,
+      r.membership_id,
+      { minor: BigInt(r.amount) },
+      r.currency,
+      r.recorded_by,
+    ],
+  },
 ];
 
 export function exportService(db, groups) {
@@ -219,6 +251,11 @@ export async function asWorkbook({ currency, sheets }) {
     if (typeof value === "number" || value === null) return value;
     if (value.minor === undefined)
       return { type: Number, value: value.bps / 10_000, format: "0.00%" };
+    if (
+      typeof value.minor === "bigint" &&
+      (value.minor > 999999999999999n || value.minor < -999999999999999n)
+    )
+      return { type: String, value: decimalString(value.minor, places) };
     return {
       type: Number,
       value: Number(decimalString(value.minor, places)),
