@@ -1,6 +1,7 @@
 import multer from "multer";
 import { InputError, positiveId } from "./audit.js";
 import { csvError } from "./csv-import.js";
+import { maxCsvBytes } from "./import-drafts.js";
 import { suggestCategory } from "./import-service.js";
 
 const path = "/settings/import";
@@ -10,7 +11,7 @@ export const isCsvUpload = (req) =>
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 1_048_576,
+    fileSize: maxCsvBytes,
     files: 1,
     fields: 1,
     parts: 3,
@@ -136,6 +137,16 @@ export function mountImport(
         error,
       );
     }
+  });
+  router.post("/imports/void", limit(15), (req, res) => {
+    const [groupId, projectId] = destination(req.body.group);
+    const batchId = positiveId(req.body.batch);
+    if (projectId || !batchId || req.body.confirm !== "yes") throw csvError();
+    imports.voidBatch(ctx(req), groupId, batchId);
+    return res.redirect(
+      303,
+      "/app/imports/history?group=" + groupId + "&batch=" + batchId,
+    );
   });
   router.get("/imports/history", (req, res) => {
     const [groupId, projectId] = destination(

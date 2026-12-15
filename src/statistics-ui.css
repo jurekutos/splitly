@@ -7,6 +7,9 @@
 .statistics-toolbar .toolbar > label:first-child {
   flex: 0 1 13rem;
 }
+.filter-strip.statistics-toolbar .toolbar > [data-report-preset="year"] {
+  flex: 0 1 8rem;
+}
 .statistics-toolbar .filter-caption {
   gap: 0.4rem 1rem;
 }

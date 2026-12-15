@@ -40,10 +40,28 @@ export function statisticsService(db, groups, ledger, categories, projects) {
   const recentSettlements =
     db.prepare(`SELECT id, project_id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at, payer_name, recipient_name, accounting_status
     FROM reported_settlements s WHERE group_id = $groupId
-    AND (CASE WHEN $paymentPool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$paymentPool END)
+    AND (CASE WHEN $scope='regular' THEN s.project_id IS NULL
+      WHEN $paymentPool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$paymentPool END)
     AND ${projectVisible("s", "$viewer")} AND date BETWEEN $from AND $to
     AND ($member IS NULL OR sender_membership_id = $member OR recipient_membership_id = $member)
     ORDER BY date DESC, id DESC LIMIT $limit OFFSET $offset`);
+
+  const availableYears = db.prepare(`
+    SELECT substr(e.date, 1, 4) AS year FROM spending_expenses e
+      WHERE e.group_id=$group AND e.deleted_at IS NULL AND ${projectVisible("e", "$viewer")}
+    UNION
+    SELECT substr(s.date, 1, 4) FROM reported_settlements s
+      WHERE s.group_id=$group AND ${projectVisible("s", "$viewer")}
+  `);
+
+  const historyBounds = db.prepare(`
+    SELECT min(first) AS first, max(last) AS last FROM (
+      SELECT min(date) AS first, max(date) AS last FROM spending_expenses
+        WHERE group_id=$group AND deleted_at IS NULL
+      UNION ALL
+      SELECT min(date), max(date) FROM reported_settlements WHERE group_id=$group
+    )
+  `);
 
   function totalFor(criteria, range) {
     if (!range || range.from < "1000-01-01") return null;
@@ -74,7 +92,16 @@ export function statisticsService(db, groups, ledger, categories, projects) {
 
   function report(group, query, tab) {
     const groupId = group.id;
-    const period = reportPeriod(query);
+    const allYears = query.preset === "year" && query.year === "all";
+    const period = reportPeriod(
+      query.year === "all" ? { ...query, year: undefined } : query,
+    );
+    if (allYears) {
+      const { first, last } = historyBounds.get({ group: groupId });
+      period.from = first ? first.slice(0, 4) + "-01-01" : period.from;
+      period.to = last ? last.slice(0, 4) + "-12-31" : period.to;
+      period.year = "all";
+    }
     const scope = query.project || "default";
     const selectedProject = ["default", "regular", "all"].includes(scope)
       ? null
@@ -169,6 +196,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       to: period.to,
       member,
       paymentPool,
+      scope,
       viewer: group.membership_id,
       limit: settlementPageSize + 1,
       offset: (page - 1) * settlementPageSize,
@@ -182,7 +210,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
         paid: paid.get(person.id) ?? 0n,
         share: shares.get(person.id) ?? 0n,
       }));
-    const categoryPeriod = precedingRange(period);
+    const categoryPeriod = allYears ? null : precedingRange(period);
     const previousCategories = new Map();
     if (tab === "categories" && categoryPeriod) {
       for (const row of comparisonRows.iterate({
@@ -194,7 +222,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
     }
     const spendingComparisons =
       tab === "trends" ? comparisons(criteria, period) : [];
-    if (tab === "trends" && comparison === "previousPeriod") {
+    if (!allYears && tab === "trends" && comparison === "previousPeriod") {
       spendingComparisons.push({
         label: "previousPeriod",
         current: { from: period.from, to: period.to, total },
@@ -212,6 +240,15 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       hasRestricted,
       hasImported,
       projects: projects.list(group),
+      years: [
+        ...new Set([
+          allYears ? reportPeriod({}).year : period.year,
+          reportPeriod({}).year,
+          ...availableYears
+            .all({ group: groupId, viewer: group.membership_id })
+            .map(({ year }) => year),
+        ]),
+      ].sort((a, b) => Number(b) - Number(a)),
       people,
       member,
       category,

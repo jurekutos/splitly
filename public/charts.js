@@ -5,6 +5,10 @@ for (const filter of document.querySelectorAll("[data-statistics-filters]")) {
     for (const field of fields) {
       field.hidden = field.dataset.reportPreset !== preset.value;
       const input = field.querySelector("input");
+      if (field.dataset.reportPreset === "year") {
+        field.querySelector("select").disabled = field.hidden;
+        continue;
+      }
       window.splitlyDatePicker.setMode(input, {
         enabled: !field.hidden,
         required: true,

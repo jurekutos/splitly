@@ -1,0 +1,3 @@
+﻿source_file,source_row,record_type,date,description,category,amount,currency,Ana_net,Luka_net,payer,recipient,accounting_status
+sample.csv,1,expense,2025-11-05,"Športna oprema, skupaj",Sports,25.01,EUR,12.51,-12.51,,,historical
+sample.csv,2,settlement,2025-11-08,Delna poravnava,Payment,5.00,EUR,-5.00,5.00,Luka,Ana,historical

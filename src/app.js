@@ -5,6 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import session from "express-session";
 import helmet from "helmet";
 import { accounts, hashPassword, randomToken, validToken } from "./accounts.js";
+import { logEvent } from "./diagnostics.js";
 import { SQLiteSessions } from "./db.js";
 import { InputError } from "./audit.js";
 import { isCsvUpload } from "./import-routes.js";
@@ -46,7 +47,13 @@ const safePages = new Set([
   "/app/statistics",
 ]);
 
-export async function createApp({ config, db, mail }) {
+export async function createApp({
+  config,
+  db,
+  mail,
+  logger = console,
+  isReady = () => true,
+}) {
   const app = express();
   const users = accounts(db);
   const dummyHash = await hashPassword(randomToken());
@@ -73,6 +80,27 @@ export async function createApp({ config, db, mail }) {
       },
     }),
   );
+  app.use((req, res, next) => {
+    req.requestId = randomUUID();
+    res.set("X-Request-ID", req.requestId);
+    next();
+  });
+  app.get("/healthz", (_req, res) =>
+    res.set("Cache-Control", "no-store").json({ status: "ok" }),
+  );
+  app.get("/readyz", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      if (
+        isReady() &&
+        db.prepare("SELECT 1 FROM schema_migrations LIMIT 1").get()
+      )
+        return res.json({ status: "ready" });
+    } catch {
+      /* Report dependency failure without returning details. */
+    }
+    return res.status(503).json({ status: "unavailable" });
+  });
   const fontDirectory = new URL(
     "../node_modules/@fontsource-variable/inter/files/",
     import.meta.url,
@@ -113,7 +141,6 @@ export async function createApp({ config, db, mail }) {
   );
   app.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
-    req.requestId = randomUUID();
     const user = req.session.userId ? users.byId(req.session.userId) : null;
     req.user =
       user?.email_verified_at && user.auth_version === req.session.authVersion
@@ -227,19 +254,19 @@ export async function createApp({ config, db, mail }) {
     req.session.authVersion = user.auth_version;
     if (invitation) req.session.invitation = invitation;
   }
-  function deliver(message) {
+  function deliver(message, requestId) {
     if (message) {
       setImmediate(async () => {
         try {
           await mail(message);
         } catch {
-          console.error("Splitly transactional mail delivery failed.");
+          logEvent(logger, "error", "mail_delivery_failed", { requestId });
         }
       });
     }
   }
-  function sendToken(user, purpose) {
-    deliver(user && users.issue(user, purpose));
+  function sendToken(user, purpose, requestId) {
+    deliver(user && users.issue(user, purpose), requestId);
   }
   const context = {
     users,
@@ -298,7 +325,7 @@ export async function createApp({ config, db, mail }) {
   app.use((_req, res) =>
     res.status(404).render("page", { screen: "message", title: "notFound" }),
   );
-  app.use((error, _req, res, next) => {
+  app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error instanceof InputError) {
       return res.status(error.status).render("page", {
@@ -309,7 +336,11 @@ export async function createApp({ config, db, mail }) {
     }
     const status =
       error.status === 413 ? 413 : error.status === 400 ? 400 : 500;
-    if (status === 500) console.error("Splitly request failed.");
+    if (status === 500)
+      logEvent(logger, "error", "request_failed", {
+        requestId: req.requestId,
+        status,
+      });
     res.set("Cache-Control", "no-store");
     res.status(status).render("page", {
       user: null,

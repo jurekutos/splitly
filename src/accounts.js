@@ -186,13 +186,34 @@ export function accounts(db) {
         const result = db
           .prepare(
             `UPDATE users SET deletion_requested_at = ?, deleted_at = ?, updated_at = ?,
-          avatar = NULL, auth_version = auth_version + 1
+          name = ?, email = ?, password_hash = '', email_verified_at = NULL,
+          avatar = NULL, locale='sl', theme='dark', auth_version = auth_version + 1
           WHERE id = ? AND auth_version = ? AND deleted_at IS NULL`,
           )
-          .run(now, now, now, user.id, user.auth_version);
+          .run(
+            now,
+            now,
+            now,
+            "#" + user.id,
+            randomToken() + "@deleted.invalid",
+            user.id,
+            user.auth_version,
+          );
         if (!result.changes) return false;
         onDelete();
         clearTokens.run(user.id);
+        db.prepare(
+          `UPDATE sessions SET data=NULL
+          WHERE CASE WHEN json_valid(data) THEN json_extract(data,'$.userId') END=?`,
+        ).run(user.id);
+        db.prepare("DELETE FROM csv_import_drafts WHERE actor_id=?").run(
+          user.id,
+        );
+        db.prepare(
+          `UPDATE invitations SET recipient_email=NULL,
+          revoked_at=CASE WHEN accepted_at IS NULL THEN coalesce(revoked_at,?) ELSE revoked_at END
+          WHERE recipient_email=?`,
+        ).run(now, user.email);
         return true;
       });
     },

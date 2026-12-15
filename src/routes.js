@@ -45,7 +45,7 @@ export function authRoutes({
       locale: res.locals.locale,
       theme: res.locals.theme,
     });
-    sendToken(created, "verify");
+    sendToken(created, "verify", req.requestId);
     return flash(req, res, "/login", "signupSent");
   });
   router.post("/login", async (req, res) => {
@@ -73,7 +73,7 @@ export function authRoutes({
     router.post("/" + title, (req, res) => {
       const email = normalizedEmail(req.body.email);
       if (!email) return page(res.status(422), title, { error: "inputError" });
-      sendToken(users.byEmail(email), purpose);
+      sendToken(users.byEmail(email), purpose, req.requestId);
       return flash(req, res, "/" + title, "mailSent");
     });
   }
@@ -242,7 +242,7 @@ export function profileRoutes({
       locale: changed.locale,
       theme: changed.theme,
     });
-    sendToken(changed, "verify");
+    sendToken(changed, "verify", req.requestId);
     return flash(req, res, "/login", "emailChanged");
   });
   router.post("/password", async (req, res) => {

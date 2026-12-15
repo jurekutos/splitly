@@ -114,7 +114,7 @@ export function ledgerService(db, groups, expenses) {
     WHERE t.group_id=$groupId AND ($pool IS NULL OR t.project_id=$pool)
     UNION ALL
     SELECT e.membership_id,e.signed_amount_minor,NULL,r.date
-    FROM csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
+    FROM effective_csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
     WHERE r.group_id=$groupId AND r.accounting_status='active'
       AND (CASE WHEN $pool IS NULL THEN ${mainPool("r")} ELSE r.project_id=$pool END)`;
   const allEntries = db.prepare(allEntriesSql);
@@ -130,7 +130,7 @@ export function ledgerService(db, groups, expenses) {
   const periodEntries = db.prepare(expenseEntries(selectedExpensePeriod("e")));
   const importedPeriodEntries = db.prepare(`
     SELECT e.membership_id,e.signed_amount_minor,e.share_minor
-    FROM csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
+    FROM effective_csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
     WHERE r.group_id=$groupId AND r.kind='expense' AND r.accounting_status='active'
       AND ${selectedExpensePeriod("r")}
   `);

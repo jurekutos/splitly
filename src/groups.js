@@ -141,8 +141,13 @@ export function groupService(db) {
         if (
           body.currency !== group.currency &&
           db
-            .prepare("SELECT 1 FROM expenses WHERE group_id = ? LIMIT 1")
-            .get(id)
+            .prepare(
+              `SELECT 1 FROM expenses WHERE group_id=$group
+              UNION ALL SELECT 1 FROM settlements WHERE group_id=$group
+              UNION ALL SELECT 1 FROM csv_import_records WHERE group_id=$group
+              UNION ALL SELECT 1 FROM subgroup_transfers WHERE group_id=$group LIMIT 1`,
+            )
+            .get({ group: id })
         ) {
           throw new InputError("currencyLocked");
         }

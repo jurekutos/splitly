@@ -314,7 +314,7 @@ export function mountGroups(
     manageAction((req, res) => {
       const invite = groups.invite(ctx(req), id(req), req.body);
       if (invite.email) {
-        deliver({ ...invite, purpose: "invite" });
+        deliver({ ...invite, purpose: "invite" }, req.requestId);
         req.session.notice = "invitationQueued";
       } else {
         const url = new URL("/invite", config.origin);

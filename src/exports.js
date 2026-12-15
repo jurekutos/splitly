@@ -154,6 +154,92 @@ const files = [
       r.recorded_by,
     ],
   },
+  ...["expense", "settlement"].map((kind) => ({
+    sheet: kind === "expense" ? "Imported expenses" : "Imported settlements",
+    kind: "imported_" + kind,
+    columns: [
+      "import_record_id",
+      "import_batch_id",
+      "date",
+      "description",
+      "category_code",
+      "source_category",
+      "amount",
+      "currency",
+      "payer",
+      "recipient",
+      "source_file",
+      "source_row",
+      "accounting_status",
+      "import_status",
+      "voided_at_utc",
+      "project_id",
+      "project_name",
+    ],
+    sql: `SELECT r.*,p.name AS project_name,v.voided_at,b.filename
+      FROM csv_import_records r JOIN csv_import_batches b ON b.group_id=r.group_id AND b.id=r.batch_id
+      LEFT JOIN projects p ON p.group_id=r.group_id AND p.id=r.project_id
+      LEFT JOIN csv_import_voids v ON v.batch_id=r.batch_id
+      WHERE r.group_id=? AND r.date BETWEEN coalesce(?,r.date) AND coalesce(?,r.date)
+      AND r.kind='${kind}' AND ${projectVisible("r", "?")} ORDER BY r.date,r.id`,
+    row: (r) => [
+      r.id,
+      r.batch_id,
+      r.date,
+      r.title,
+      r.category_code,
+      r.source_category,
+      { minor: r.amount_minor },
+      r.currency,
+      r.payer_name,
+      r.recipient_name,
+      r.source_file,
+      r.source_row,
+      r.accounting_status,
+      r.voided_at === null ? "completed" : "voided",
+      r.voided_at === null ? null : new Date(r.voided_at).toISOString(),
+      r.project_id,
+      r.project_name,
+    ],
+  })),
+  {
+    sheet: "Imported member nets",
+    kind: "imported_member_net",
+    columns: [
+      "import_record_id",
+      "import_batch_id",
+      "date",
+      "participant_membership_id",
+      "participant",
+      "source_member",
+      "signed_amount",
+      "imported_share",
+      "currency",
+      "accounting_status",
+      "import_status",
+      "project_id",
+    ],
+    sql: `SELECT r.id,r.batch_id,r.date,r.currency,r.accounting_status,r.project_id,
+      e.membership_id,e.display_name,e.source_name,e.signed_amount_minor,e.share_minor,v.voided_at
+      FROM csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
+      LEFT JOIN csv_import_voids v ON v.batch_id=r.batch_id
+      WHERE r.group_id=? AND r.date BETWEEN coalesce(?,r.date) AND coalesce(?,r.date)
+      AND ${projectVisible("r", "?")} ORDER BY r.date,r.id,e.source_name`,
+    row: (r) => [
+      r.id,
+      r.batch_id,
+      r.date,
+      r.membership_id,
+      r.display_name,
+      r.source_name,
+      { minor: r.signed_amount_minor },
+      r.share_minor === null ? null : { minor: r.share_minor },
+      r.currency,
+      r.accounting_status,
+      r.voided_at === null ? "completed" : "voided",
+      r.project_id,
+    ],
+  },
 ];
 
 export function exportService(db, groups) {

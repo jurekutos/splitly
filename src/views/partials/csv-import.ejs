@@ -4,6 +4,24 @@
 %>
   <div class="stack">
     <p><a class="button" href="/app/settings/import"><%= t('importTitle') %></a></p>
+    <% if (history.details) { const batch=history.details; %>
+      <section class="panel stack">
+        <h2><%= batch.filename %></h2>
+        <p><%= t(batch.voided_at ? 'importVoided' : 'importCompleted') %> &middot; <%= batch.record_count %><% if (batch.project_name) { %> &middot; <%= batch.project_name %><% } %></p>
+        <% if (history.canVoid) { %><details>
+          <summary class="button"><%= t('importVoid') %></summary>
+          <p><%= t('importVoidHelp') %></p>
+          <form method="post" action="/app/imports/void">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="group" value="<%= history.group.id %>">
+            <input type="hidden" name="batch" value="<%= batch.id %>">
+            <button type="submit" class="danger" name="confirm" value="yes"><%= t('importVoidConfirm') %></button>
+          </form>
+        </details><% } else if (!batch.voided_at && history.group.role==='admin') { %>
+          <p class="hint"><%= t('importVoidBlocked') %></p>
+        <% } %>
+      </section>
+    <% } %>
     <% if (!history.rows.length) { %><p class="panel"><%= t('importNoHistory') %></p><% } %>
     <% for (const row of history.rows) { %>
       <article class="panel stack">
@@ -21,7 +39,7 @@
         <% } %>
         <% if (row.kind === 'expense' && !row.payer_name) { %><p class="hint"><%= t('importNetOnly') %></p><% } %>
         <p class="hint"><%= row.source_file %><% if (row.source_row) { %> #<%= row.source_row %><% } %></p>
-        <p class="hint"><a href="/app/imports/history?group=<%= history.group.id %>&amp;batch=<%= row.batch_id %>"><%= row.filename %></a> &middot; <%= new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'Europe/Ljubljana'}).format(row.created_at) %> &middot; <%= t('importCompleted') %> &middot; <%= row.record_count %> (<%= t('importHistorical') %> <%= row.historical_count %>)</p>
+        <p class="hint"><a href="/app/imports/history?group=<%= history.group.id %>&amp;batch=<%= row.batch_id %>"><%= row.filename %></a> &middot; <%= new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'Europe/Ljubljana'}).format(row.created_at) %> &middot; <%= t(row.voided_at ? 'importVoided' : 'importCompleted') %> &middot; <%= row.record_count %> (<%= t('importHistorical') %> <%= row.historical_count %>)</p>
       </article>
     <% } %>
     <nav class="row" aria-label="<%= t('importHistory') %>">
@@ -40,6 +58,7 @@
     <% if (!formData) { %>
       <section class="panel stack">
         <p><%= t('importUploadHelp') %></p>
+        <div><a class="button" href="/assets/splitly-import-sample.csv" download><%= t('importDownloadSample') %></a></div>
         <% if (importDestinations.length) { %>
           <form method="post" enctype="multipart/form-data" action="/app/settings/import/upload" class="stack">
             <input type="hidden" name="_csrf" value="<%= csrf %>">

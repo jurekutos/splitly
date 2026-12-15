@@ -9,6 +9,7 @@ import { hashPassword } from "../src/accounts.js";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
+import { exportService } from "../src/exports.js";
 import { groupService } from "../src/groups.js";
 import { ledgerService } from "../src/ledger.js";
 import { projectService } from "../src/projects.js";
@@ -1041,4 +1042,229 @@ test("mixed currency files require explicit opt-in to omit nonmatching rows", as
     2,
   );
   assert.equal(net(db), 500n);
+});
+
+async function importMixed(agent, destination = "1") {
+  const draft = await uploadCsv(agent, mixedCsv);
+  const fields = {
+    draft,
+    destination,
+    member_0: "1",
+    member_1: "2",
+    member_2: "external",
+    category_0: "leisure",
+    category_1: "sports",
+  };
+  const preview = await post(
+    agent,
+    importUrl,
+    importUrl,
+    { ...fields, action: "preview" },
+    200,
+  );
+  return post(agent, importUrl, importUrl, {
+    ...fields,
+    action: "confirm",
+    previewToken: hidden(preview, "previewToken"),
+  });
+}
+
+test("all exports include imported history and per-member nets, and corrections preserve provenance", async (t) => {
+  const { db, ana, vid, other } = await fixture(t);
+  const saved = await importMixed(ana);
+  const history = saved.headers.location;
+  const download = root + "/statistics/export?period=all&format=";
+  await post(
+    ana,
+    root + "/manage",
+    root + "/manage",
+    { name: "Shared", currency: "USD" },
+    422,
+  );
+  assert.equal(db.prepare("SELECT currency FROM groups").get().currency, "EUR");
+  assert.equal(net(db), 500n);
+  for (const [format, sep] of [
+    ["csv", ","],
+    ["csv-excel", ";"],
+  ]) {
+    const file = await ana.get(download + format).expect(200);
+    const lines = file.text.split(/\r?\n/);
+    const ofKind = (kind) =>
+      lines.filter((line) => line.startsWith('"' + kind + '"' + sep));
+    assert.equal(ofKind("imported_expense").length, 2);
+    assert.equal(ofKind("imported_settlement").length, 1);
+    assert.equal(ofKind("imported_member_net").length, 6);
+    assert.match(ofKind("imported_settlement")[0], /"historical"/);
+    assert.match(ofKind("imported_expense")[0], /"active"/);
+    assert.match(file.text, /"source_file".*"source_row".*"accounting_status"/);
+  }
+  const exportRows = exportService(db, groupService(db))(1, 1, {
+    from: null,
+    to: null,
+  });
+  const imported = exportRows.sheets.find(
+    (sheet) => sheet.kind === "imported_member_net",
+  );
+  assert.equal(imported.rows.length, 6);
+  assert.equal(
+    imported.rows[0][imported.columns.indexOf("source_member")],
+    "Ana",
+  );
+  await ana
+    .get(download + "xlsx")
+    .expect(200)
+    .expect("Content-Type", /spreadsheetml/);
+  await other.get(download + "csv").expect(404);
+  await post(
+    vid,
+    "/app/imports/void",
+    history,
+    { group: "1", batch: "1", confirm: "yes" },
+    403,
+  );
+  const before = db
+    .prepare("SELECT source_file,source_row,source_key FROM csv_import_records")
+    .all();
+  await post(ana, "/app/imports/void", history, {
+    group: "1",
+    batch: "1",
+    confirm: "yes",
+  });
+  assert.equal(net(db) ?? 0n, 0n);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM spending_expenses").get().n,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM reported_settlements").get().n,
+    0,
+  );
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT source_file,source_row,source_key FROM csv_import_records",
+      )
+      .all(),
+    before,
+  );
+  await post(
+    ana,
+    "/app/imports/void",
+    history,
+    { group: "1", batch: "1", confirm: "yes" },
+    409,
+  );
+  assert.match((await ana.get(download + "csv").expect(200)).text, /"voided"/);
+
+  const corrected = await importMixed(ana);
+  assert.match(corrected.headers.location, /batch=2/);
+  assert.equal(net(db), 500n);
+  const paymentUrl = root + "/settlements/new?from=2&to=1";
+  const payment = await ana.get(paymentUrl).expect(200);
+  await post(ana, root + "/settlements", paymentUrl, {
+    from: 2,
+    to: 1,
+    amount: "1.00",
+    date,
+    submissionKey: hidden(payment, "submissionKey"),
+  });
+  await post(
+    ana,
+    "/app/imports/void",
+    corrected.headers.location,
+    { group: "1", batch: "2", confirm: "yes" },
+    409,
+  );
+  assert.equal(net(db), 400n);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_voids").get().n,
+    1,
+  );
+});
+
+test("an earlier main-pool import cannot be voided after a debt transfer", async (t) => {
+  const { db, ana } = await fixture(t);
+  const main = await importMixed(ana);
+  await post(ana, projectRoot, projectRoot + "/new", {
+    name: "Transfer trip",
+    members: [1, 2],
+    settlements: "0",
+  });
+  await post(
+    ana,
+    root + "/expenses",
+    root + "/expenses/new",
+    expenseFields({ project: "1", amount: "4" }),
+  );
+  const close = projectRoot + "/1/close";
+  const preview = await ana.get(close).expect(200);
+  await post(ana, close, close, {
+    mode: "transfer",
+    preview: hidden(preview, "preview"),
+  });
+  await post(
+    ana,
+    "/app/imports/void",
+    main.headers.location,
+    { group: "1", batch: "1", confirm: "yes" },
+    409,
+  );
+  assert.equal(net(db), 700n);
+});
+
+test("deletion deactivates every session, redacts the profile and preserves historical obligations", async (t) => {
+  const { db, ana, vid } = await fixture(t);
+  await post(
+    ana,
+    root + "/expenses",
+    root + "/expenses/new",
+    expenseFields({ amount: "46" }),
+  );
+  await uploadCsv(vid, splitwiseCsv);
+  const before = db.prepare("SELECT * FROM expense_allocations").all();
+  db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(
+    "old-session",
+    JSON.stringify({ userId: 2 }),
+    Date.now() + 10000,
+  );
+  db.prepare("INSERT INTO email_tokens VALUES (?,?,?,?,?)").run(
+    "test-token",
+    2,
+    "reset",
+    Date.now() + 10000,
+    null,
+  );
+  await post(vid, "/app/settings/delete", "/app/settings", {
+    confirmation: "vid@example.test",
+    currentPassword: password,
+  });
+  const user = db.prepare("SELECT * FROM users WHERE id=2").get();
+  assert.ok(user.deleted_at);
+  assert.equal(user.name, "#2");
+  assert.equal(user.password_hash, "");
+  assert.equal(user.email_verified_at, null);
+  assert.match(user.email, /@deleted\.invalid$/);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM email_tokens WHERE user_id=2").get().n,
+    0,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM csv_import_drafts WHERE actor_id=2")
+      .get().n,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT data FROM sessions WHERE id='old-session'").get().data,
+    null,
+  );
+  assert.deepEqual(
+    db.prepare("SELECT * FROM expense_allocations").all(),
+    before,
+  );
+  assert.equal(net(db), 2300n);
+  await vid
+    .get(root + "/expenses/1")
+    .expect(303)
+    .expect("Location", "/login");
 });

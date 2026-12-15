@@ -71,7 +71,12 @@
               <% } %>
             </select>
           </label>
-          <label data-report-preset="year"><%= t('year') %><input type="number" name="year" min="1000" max="9999" value="<%= period.year %>"></label>
+          <label data-report-preset="year"><%= t('year') %><select name="year">
+            <option value="all" <%= period.year === 'all' ? 'selected' : '' %>><%= t('statisticsAllYears') %></option>
+            <% for (const year of report.years) { %>
+              <option value="<%= year %>" <%= year === period.year ? 'selected' : '' %>><%= year %></option>
+            <% } %>
+          </select></label>
           <div data-report-preset="custom"><%- include('date-picker', {fieldId:'statistics-from', fieldName:'from', labelKey:'dateFrom', value:period.preset === 'custom' ? period.from : ''}) %></div>
           <div data-report-preset="custom"><%- include('date-picker', {fieldId:'statistics-to', fieldName:'to', labelKey:'dateTo', value:period.preset === 'custom' ? period.to : ''}) %></div>
           <div class="filter-actions">
@@ -82,7 +87,7 @@
         </div>
         <div class="form-columns filter-extra" id="report-filters" data-open-if-active="<%= Boolean(advancedCount) %>">
           <label><%= t('project') %><select name="project">
-            <% for (const [value,label] of [['default',t('groupSpendingScope')],['regular',t('regularExpenses')],['all',t('allProjectsSpending')],...report.projects.map(p=>[String(p.id),p.name])]) { %>
+            <% for (const [value,label] of [['default',t('groupSpendingScope')],['regular',t('mainGroupOnly')],['all',t('allProjectsSpending')],...report.projects.map(p=>[String(p.id),p.name])]) { %>
               <option value="<%= value %>" <%= report.scope===value ? 'selected' : '' %>><%= label %></option>
             <% } %>
           </select></label>
@@ -263,7 +268,7 @@
       </div>
       <section class="panel analytics-panel" id="payment-history">
         <h2><%= t('recordedPayments') %></h2>
-        <p class="hint"><%= t('paymentFiltersScope') %> &middot; <%= report.paymentPool ? report.selectedProject.name : t('sharedProjectPool') %></p>
+        <p class="hint"><%= t('paymentFiltersScope') %> &middot; <%= report.paymentPool ? report.selectedProject.name : t(report.scope === 'regular' ? 'mainGroupOnly' : 'sharedProjectPool') %></p>
         <% if (!report.payments.length) { %><p class="hint"><%= t('noSettlements') %></p><% } %>
         <ul class="expense-list analytics-records">
           <% for (const item of report.payments) { const status=item.accounting_status==='historical' ? 'importHistorical' : item.reversed_at ? 'reversed' : 'active'; %>

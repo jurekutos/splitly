@@ -6,6 +6,7 @@ import {
   parseImportCsv,
   reconstructEqual,
 } from "./csv-import.js";
+import { storeCsvDraft } from "./import-drafts.js";
 import { transaction } from "./db.js";
 import { today } from "./expenses.js";
 import { mainPool, projectVisible } from "./projects.js";
@@ -42,16 +43,16 @@ export function importService(db, groups, projects, ledger) {
   const itemInsert = db.prepare(`INSERT INTO csv_import_records
     (batch_id,group_id,project_id,source_key,fingerprint,source_file,source_row,kind,
       accounting_status,date,title,source_category,category_code,amount_minor,currency,
-      payer_membership_id,payer_name,recipient_name)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      payer_membership_id,payer_name,recipient_name,source_identity)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const entryInsert = db.prepare(
     "INSERT INTO csv_import_entries VALUES (?,?,?,?,?,?,?)",
   );
   const existing = db.prepare(
-    "SELECT fingerprint FROM csv_import_records WHERE group_id=? AND source_key=?",
+    "SELECT fingerprint FROM effective_csv_import_records WHERE group_id=? AND coalesce(source_identity,source_key)=?",
   );
   const similar = db.prepare(
-    "SELECT 1 FROM csv_import_records WHERE group_id=? AND fingerprint=? LIMIT 1",
+    "SELECT 1 FROM effective_csv_import_records WHERE group_id=? AND fingerprint=? LIMIT 1",
   );
   const categories = db.prepare(
     "SELECT code FROM expense_categories ORDER BY rowid",
@@ -68,18 +69,7 @@ export function importService(db, groups, projects, ledger) {
   function stage(actor, filename, content) {
     parseImportCsv(content);
     const id = randomUUID();
-    transaction(db, () => {
-      db.prepare(
-        "DELETE FROM csv_import_drafts WHERE expires_at<=? OR actor_id=?",
-      ).run(Date.now(), actor);
-      db.prepare("INSERT INTO csv_import_drafts VALUES (?,?,?,?,?)").run(
-        id,
-        actor,
-        filename.slice(0, 255),
-        content,
-        Date.now() + 30 * 60_000,
-      );
-    });
+    transaction(db, () => storeCsvDraft(db, { id, actor, filename, content }));
     return id;
   }
   function draft(actor, id) {
@@ -281,7 +271,7 @@ export function importService(db, groups, projects, ledger) {
           batch,
           preview.group.id,
           preview.project?.id ?? null,
-          row.sourceKey,
+          csvHash([row.sourceKey, batch]),
           row.fingerprint,
           row.sourceFile || data.filename,
           row.sourceRow,
@@ -296,6 +286,7 @@ export function importService(db, groups, projects, ledger) {
           payer?.id ?? null,
           row.payer ? (payer?.name ?? row.payer) : null,
           row.to ? (recipient?.name ?? row.to) : null,
+          row.sourceKey,
         ).lastInsertRowid;
         for (const entry of row.entries)
           entryInsert.run(
@@ -325,6 +316,78 @@ export function importService(db, groups, projects, ledger) {
       return batch;
     });
   }
+  function batchDetails(group, batchId) {
+    const row = db
+      .prepare(
+        `SELECT b.*,v.voided_at,p.name AS project_name,p.closed_at,p.include_in_group_settlements
+      FROM csv_import_batches b LEFT JOIN csv_import_voids v ON v.batch_id=b.id
+      LEFT JOIN projects p ON p.group_id=b.group_id AND p.id=b.project_id
+      WHERE b.group_id=? AND b.id=?`,
+      )
+      .get(group.id, batchId);
+    if (!row) throw new InputError("notFound", 404);
+    if (row.project_id) projects.requireProject(group, row.project_id);
+    return row;
+  }
+
+  const nativeDependency = db.prepare(`
+    SELECT 1 FROM settlements s WHERE s.group_id=$group AND s.updated_at >= $created
+      AND (CASE WHEN $pool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$pool END) LIMIT 1
+  `);
+  const importedDependency = db.prepare(`
+    SELECT 1 FROM effective_csv_import_records r WHERE r.group_id=$group AND r.batch_id>$batch
+      AND r.kind='settlement' AND r.accounting_status='active'
+      AND (CASE WHEN $pool IS NULL THEN ${mainPool("r")} ELSE r.project_id=$pool END) LIMIT 1
+  `);
+  const transferDependency = db.prepare(
+    "SELECT 1 FROM subgroup_transfers WHERE group_id=? AND created_at>=? LIMIT 1",
+  );
+  function canVoid(batch) {
+    if (batch.voided_at || batch.closed_at) return false;
+    if (batch.record_count === batch.historical_count) return true;
+    const pool =
+      batch.include_in_group_settlements === 0 ? batch.project_id : null;
+    return (
+      !nativeDependency.get({
+        group: batch.group_id,
+        created: batch.created_at,
+        pool,
+      }) &&
+      !importedDependency.get({
+        group: batch.group_id,
+        batch: batch.id,
+        pool,
+      }) &&
+      !(
+        pool === null &&
+        transferDependency.get(batch.group_id, batch.created_at)
+      )
+    );
+  }
+  function voidBatch(ctx, groupId, batchId) {
+    return transaction(db, () => {
+      const group = groups.requireGroup(ctx.actor, groupId, true);
+      const batch = batchDetails(group, batchId);
+      if (!canVoid(batch)) throw new InputError("importVoidBlocked", 409);
+      const now = Date.now();
+      db.prepare("INSERT INTO csv_import_voids VALUES (?,?,?,?)").run(
+        batch.id,
+        group.id,
+        ctx.actor,
+        now,
+      );
+      recordAudit(db, {
+        ...ctx,
+        groupId: group.id,
+        kind: "csv_import",
+        id: batch.id,
+        action: "void",
+        before: { status: "completed" },
+        after: { status: "voided", voidedAt: now },
+      });
+    });
+  }
+
   function history(actor, groupId, projectId, query = {}) {
     const { group, project } = destination(actor, groupId, projectId, false);
     const page = Math.min(positiveId(query.page) ?? 1, 100000);
@@ -333,11 +396,13 @@ export function importService(db, groups, projects, ledger) {
       : null;
     const batch = positiveId(query.batch);
     const record = positiveId(query.record);
+    const details = batch ? batchDetails(group, batch) : null;
     const rows = db
       .prepare(
-        `SELECT r.*, b.filename, b.created_at, b.record_count, b.historical_count, b.status,
+        `SELECT r.*, b.filename, b.created_at, b.record_count, b.historical_count, v.voided_at,
       p.name AS project_name
       FROM csv_import_records r JOIN csv_import_batches b ON b.group_id=r.group_id AND b.id=r.batch_id
+      LEFT JOIN csv_import_voids v ON v.batch_id=r.batch_id
       LEFT JOIN projects p ON p.group_id=r.group_id AND p.id=r.project_id
       WHERE r.group_id=$group AND (CASE WHEN $project IS NOT NULL THEN r.project_id=$project
         WHEN $kind='settlement' THEN ${mainPool("r")} ELSE 1 END)
@@ -363,6 +428,8 @@ export function importService(db, groups, projects, ledger) {
       page,
       kind,
       batch,
+      details,
+      canVoid: Boolean(details && group.role === "admin" && canVoid(details)),
       record,
       more: rows.length > 50,
       rows: rows
@@ -370,5 +437,5 @@ export function importService(db, groups, projects, ledger) {
         .map((row) => ({ ...row, entries: entries.all(row.id) })),
     };
   }
-  return { stage, draft, options, prepare, apply, history };
+  return { stage, draft, options, prepare, apply, history, voidBatch };
 }

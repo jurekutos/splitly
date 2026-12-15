@@ -8,7 +8,7 @@
      const active = Object.entries(filters).filter(([key,value]) => value && (key !== 'sort' || value !== 'newest') && (key !== 'project' || !currentProject && value !== 'all') && key !== 'period');
      const listRoot = currentProject ? projectRoot + '/expenses' : root;
      const pageUrl = (patch) => listRoot + '?' + new URLSearchParams(Object.fromEntries(Object.entries({...filters,...patch}).filter(([,value]) => value)));
-     const display = (key,value) => key === 'project' ? expenseProjects.find(p=>String(p.id)===value)?.name || t(value === 'default' ? 'groupSpendingScope' : 'regularExpenses') : ['payer','participant','member'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : ['from','to'].includes(key) ? dateLabel(value) : value;
+     const display = (key,value) => key === 'project' ? expenseProjects.find(p=>String(p.id)===value)?.name || t(value === 'default' ? 'groupSpendingScope' : 'mainGroupOnly') : ['payer','participant','member'].includes(key) ? members.find(({id})=>String(id)===value)?.name : ['category','sort'].includes(key) ? t(value) : ['from','to'].includes(key) ? dateLabel(value) : value;
   %>
   <form method="get" action="<%= currentProject ? projectRoot + '/expenses' : root %>" class="filter-strip filter-box expense-filter" data-expense-filter data-date-range>
     <div class="expense-filter-toolbar">
@@ -34,7 +34,7 @@
     <div id="expense-filters" class="expense-filter-extra" data-open-if-active="<%= active.some(([name]) => ['category','payer','participant','member','sort','project'].includes(name)) %>">
       <div class="form-columns">
         <% if (!currentProject && (expenseProjects.length || filters.project !== 'all')) { %><label><%= t('project') %><select name="project">
-          <% for (const [value,label] of [['all',t('all')],['default',t('groupSpendingScope')],['regular',t('regularExpenses')],...expenseProjects.map(p=>[String(p.id),p.name])]) { %>
+          <% for (const [value,label] of [['all',t('all')],['default',t('groupSpendingScope')],['regular',t('mainGroupOnly')],...expenseProjects.map(p=>[String(p.id),p.name])]) { %>
             <option value="<%= value %>" <%= String(filters.project)===value ? 'selected' : '' %>><%= label %></option>
           <% } %>
         </select></label><% } %>

@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
+import { cleanupCsvDrafts } from "../src/import-drafts.js";
 import { locales, translate } from "../src/i18n.js";
 
 const originalPassword = "eight123";
@@ -75,7 +76,7 @@ test("migrations enforce foreign keys and seed exactly the 15 localized category
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   assert.equal(
     db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n,
-    10,
+    11,
   );
   const codes = db
     .prepare("SELECT code FROM expense_categories ORDER BY code")
@@ -385,4 +386,77 @@ test("production config requires HTTPS, an explicit database, SMTP and a secret"
     /SESSION_SECRET/,
   );
   assert.throws(() => loadConfig({ ...env, SMTP_URL: "" }), /SMTP_URL/);
+});
+
+test("health and readiness are uncached and error logs correlate without including sensitive input", async (t) => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  let ready = false;
+  const logs = [];
+  const app = await createApp({
+    db,
+    config: loadConfig({ NODE_ENV: "test" }),
+    isReady: () => ready,
+    logger: { error: (entry) => logs.push(JSON.parse(entry)) },
+    mail: () => {
+      throw new Error("private smtp credential");
+    },
+  });
+  const agent = request.agent(app);
+  await agent
+    .get("/healthz")
+    .expect(200, { status: "ok" })
+    .expect("Cache-Control", "no-store");
+  await agent.get("/readyz").expect(503, { status: "unavailable" });
+  ready = true;
+  await agent.get("/readyz").expect(200, { status: "ready" });
+  const signup = await register(agent);
+  await setImmediate();
+  assert.deepEqual(logs[0], {
+    level: "error",
+    event: "mail_delivery_failed",
+    requestId: signup.headers["x-request-id"],
+  });
+  db.exec(
+    "CREATE TRIGGER reject_test_registration BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT,'omit private database payload'); END",
+  );
+  const failed = await post(
+    agent,
+    "/register",
+    "/register",
+    {
+      name: "Other",
+      email: "private@example.test",
+      password: "private-password",
+    },
+    500,
+  );
+  assert.deepEqual(logs[1], {
+    level: "error",
+    event: "request_failed",
+    requestId: failed.headers["x-request-id"],
+    status: 500,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(logs),
+    /credential|payload|example\.test|password|token|cookie/,
+  );
+});
+
+test("expired CSV draft cleanup preserves nonexpired drafts and confirmed import history", (t) => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  db.exec(`INSERT INTO users(name,email,password_hash,created_at,updated_at) VALUES ('Test','a@example.test','unused',1,1);
+    INSERT INTO groups(name,currency,created_by,created_at,updated_at) VALUES ('Test','EUR',1,1,1);
+    INSERT INTO csv_import_batches(group_id,actor_id,filename,created_at,record_count,historical_count) VALUES (1,1,'confirmed.csv',1,1,1);
+    INSERT INTO csv_import_drafts VALUES ('expired',1,'old.csv','old data',10),('valid',1,'new.csv','new data',30)`);
+  assert.equal(cleanupCsvDrafts(db, 20), 1);
+  assert.equal(
+    db.prepare("SELECT id FROM csv_import_drafts").get().id,
+    "valid",
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_batches").get().n,
+    1,
+  );
 });
