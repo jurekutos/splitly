@@ -13,7 +13,6 @@ import { isReceiptUpload, mountGroups } from "./group-routes.js";
 import { locales, themes, translate } from "./i18n.js";
 import { authRoutes, profileRoutes } from "./routes.js";
 
-const cookieName = "splitly.sid";
 const sessionMaxAge = 12 * 60 * 60 * 1000;
 const publicPages = ["/about", "/contact", "/privacy", "/terms"];
 
@@ -55,6 +54,8 @@ export async function createApp({
   isReady = () => true,
 }) {
   const app = express();
+  const cookieName =
+    config.environment === "staging" ? "splitly.staging.sid" : "splitly.sid";
   const users = accounts(db);
   const dummyHash = await hashPassword(randomToken());
   const cookie = {
@@ -66,6 +67,7 @@ export async function createApp({
   app.disable("x-powered-by");
   app.enable("case sensitive routing");
   app.set("trust proxy", config.trustProxy);
+  app.locals.staging = config.environment === "staging";
   app.set("view engine", "ejs");
   app.set("views", fileURLToPath(new URL("./views/", import.meta.url)));
   app.use(

@@ -522,5 +522,6 @@
   "importVoidHelp": "This removes the batch from spending and balances and keeps the original records in history. After voiding, you can import a corrected CSV.",
   "importVoidConfirm": "Confirm void",
   "importVoidBlocked": "This import is already voided or cannot be safely voided because of a closed subgroup or later settlements or transfers.",
-  "importDraftCapacity": "Too many import drafts are open. Try again later."
+  "importDraftCapacity": "Too many import drafts are open. Try again later.",
+  "stagingEnvironment": "Staging environment"
 }

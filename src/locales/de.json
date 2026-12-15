@@ -522,5 +522,6 @@
   "importVoidHelp": "Der Import wird aus Ausgaben und Salden entfernt. Die Originaldaten bleiben im Verlauf erhalten. Anschließend kannst du eine korrigierte CSV importieren.",
   "importVoidConfirm": "Stornierung bestätigen",
   "importVoidBlocked": "Dieser Import ist bereits storniert oder kann wegen einer abgeschlossenen Untergruppe oder späterer Zahlungen oder Übertragungen nicht sicher storniert werden.",
-  "importDraftCapacity": "Es sind zu viele Importentwürfe offen. Versuche es später erneut."
+  "importDraftCapacity": "Es sind zu viele Importentwürfe offen. Versuche es später erneut.",
+  "stagingEnvironment": "Testumgebung"
 }

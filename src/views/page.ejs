@@ -9,6 +9,7 @@
 </head>
 <body class="<%= privatePage ? 'app-body' : screen === 'home' ? 'public-body welcome-page' : 'public-body' %>">
   <a class="skip" href="#main"><%= t('skip') %></a>
+  <% if (locals.staging) { %><div class="notice frame"><%= t('stagingEnvironment') %></div><% } %>
   <% if (!privatePage) { %>
   <header class="site-header">
     <div class="frame header-inner">

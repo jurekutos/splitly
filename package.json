@@ -14,7 +14,13 @@
     "test": "node --test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "start:production": "node src/server.js --release",
+    "db:check": "node src/db-cli.js check",
+    "db:migrate": "node src/db-cli.js migrate",
+    "db:backup": "node src/db-cli.js backup",
+    "db:restore": "node src/db-cli.js restore",
+    "verify:linux": "node src/verify-runtime.js --linux"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

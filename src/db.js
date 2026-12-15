@@ -1,7 +1,20 @@
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import session from "express-session";
+import {
+  databaseIdentity,
+  migrationDirectory,
+  schemaState,
+  verifyDatabase,
+} from "./db-schema.js";
+import { DatabaseOperationError } from "./db-lock.js";
 
 export function transaction(db, work, { readOnly = false } = {}) {
   db.exec(readOnly ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE");
@@ -15,32 +28,42 @@ export function transaction(db, work, { readOnly = false } = {}) {
   }
 }
 
-export function openDatabase(path) {
+export function openDatabase(
+  path,
+  { environment = "development", allowUpgrade = true } = {},
+) {
   if (path !== ":memory:")
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  if (
+    path !== ":memory:" &&
+    ["production", "staging"].includes(environment) &&
+    !existsSync(path)
+  )
+    closeSync(openSync(path, "wx", 0o600));
   const db = new DatabaseSync(path, { timeout: 5000 });
   try {
-    db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY) STRICT",
-    );
-    const directory = new URL("./migrations/", import.meta.url);
-    const files = readdirSync(directory)
-      .filter((file) => file.endsWith(".sql"))
-      .sort();
+    db.exec("PRAGMA foreign_keys = ON");
+    // Validate before enabling WAL so a rejected database is not written to.
     transaction(db, () => {
-      const applied = db.prepare(
-        "SELECT 1 FROM schema_migrations WHERE name = ?",
+      const identity = databaseIdentity(db, environment, { initialize: true });
+      const { applied, pending } = schemaState(db);
+      if (!allowUpgrade && applied.length && pending.length)
+        throw new DatabaseOperationError(
+          "Pending migrations. Stop the service and run db:migrate to create a backup and upgrade.",
+        );
+      db.exec(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY) STRICT",
       );
-      const record = db.prepare(
-        "INSERT INTO schema_migrations (name) VALUES (?)",
-      );
-      for (const file of files) {
-        if (applied.get(file)) continue;
-        db.exec(readFileSync(new URL(file, directory), "utf8"));
+      const record = db.prepare("INSERT INTO schema_migrations VALUES (?)");
+      for (const file of pending) {
+        db.exec(readFileSync(new URL(file, migrationDirectory), "utf8"));
         record.run(file);
       }
+      if (!applied.length && identity.instance) verifyDatabase(db);
     });
+    const journal = db.prepare("PRAGMA journal_mode = WAL").get().journal_mode;
+    if (path !== ":memory:" && journal !== "wal")
+      throw new DatabaseOperationError("Could not enable SQLite WAL");
     return db;
   } catch (error) {
     db.close();

@@ -524,5 +524,6 @@
   "importVoidHelp": "Vnos bo umaknjen iz porabe in saldov. Izvorni zapisi ostanejo v zgodovini. Po razveljavitvi lahko uvoziš popravljen CSV.",
   "importVoidConfirm": "Potrdi razveljavitev",
   "importVoidBlocked": "Uvoz je že razveljavljen ali ga zaradi zaključka podskupine oziroma kasnejših poravnav ni mogoče varno razveljaviti.",
-  "importDraftCapacity": "Trenutno je odprtih preveč osnutkov uvoza. Poskusi znova pozneje."
+  "importDraftCapacity": "Trenutno je odprtih preveč osnutkov uvoza. Poskusi znova pozneje.",
+  "stagingEnvironment": "Testno okolje"
 }

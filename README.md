@@ -66,10 +66,8 @@ npm.cmd run build
 
 The tests use isolated in-memory SQLite databases and an injected mail capture. The database migrations are ordered SQL files in `src/migrations`. They create accounts, email tokens, sessions, the 15 fixed expense categories, group memberships, invitations, expenses, allocations, receipts, settlements and audit events. SQLite backups include receipt data.
 
-## Production configuration
+## Deployment
 
-Set `NODE_ENV=production`, `APP_URL` to the HTTPS origin, `DATABASE_PATH` to an absolute path in Splitly’s private data directory, and `SESSION_SECRET` to a dedicated random secret. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Set `SMTP_URL` to a dedicated SMTP service (for example, `smtps://user:password@smtp.example.com:465`; URL-encode credentials) and `MAIL_FROM` to a verified sender. SMTP requires TLS. Configure `CONTACT_EMAIL` for the public contact page. Keep credentials in the process environment or a private environment file.
-
-The intended setup is one Splitly process bound to loopback behind a dedicated HTTPS reverse-proxy virtual host. Set `TRUST_PROXY=loopback` for a proxy on the same host that overwrites forwarded headers. Keep request query strings out of proxy logs for verification and password-reset links. Back up SQLite using its online backup facility or stop the process and take a consistent snapshot before migrations. Keep Splitly’s database, secrets, process, host configuration and backups separate from Moja kuhinja. Test SMTP delivery and a backup restore in a separate environment ahead of launch.
+See [production packaging, backups and recovery](docs/production.md) for staging and production environments, reproducible builds, backups, restore and rollback. The existing local development database stays in its configured location.
 
 See [DECISIONS.md](DECISIONS.md) for implementation decisions and remaining launch requirements.

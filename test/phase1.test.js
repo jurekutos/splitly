@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import request from "supertest";
 import sharp from "sharp";
 import { createApp } from "../src/app.js";
@@ -371,7 +373,7 @@ test("production config requires HTTPS, an explicit database, SMTP and a secret"
   const env = {
     NODE_ENV: "production",
     APP_URL: "https://splitly.example.test",
-    DATABASE_PATH: "/var/lib/splitly/db.sqlite",
+    DATABASE_PATH: join(tmpdir(), "splitly-config-check", "db.sqlite"),
     SMTP_URL: "smtps://mail.example.test:465",
     MAIL_FROM: "account@example.test",
     SESSION_SECRET: "a".repeat(32),

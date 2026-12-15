@@ -24,6 +24,11 @@ export function createMailer(config) {
       })
     : null;
   return async ({ email, locale, purpose, token }) => {
+    if (
+      config.environment === "staging" &&
+      !config.stagingRecipients.includes(email.trim().toLowerCase())
+    )
+      return;
     const t = translate(locale);
     const path = { verify: "/verify", reset: "/reset", invite: "/invite" }[
       purpose
