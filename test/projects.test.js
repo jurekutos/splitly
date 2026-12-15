@@ -719,3 +719,326 @@ test("shared, zero and archived closures preserve exact vectors across at least 
   assert.equal(ledger.dashboard(1, { month: "2025-10" }, 1).total, 39001n);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
+
+const importUrl = "/app/settings/import";
+const splitwiseCsv =
+  "\uFEFFDate,Description,Category,Cost,Currency,Ana,Vid\r\n" +
+  '2025-10-05,"Ball, ""training""",Sports,10.01,EUR,5.01,-5.01\r\n' +
+  "2025-10-06,Payment,Payment,1.00,EUR,-1.00,1.00\r\n" +
+  ",Total balance,,0,EUR,4.01,-4.01\r\n";
+const mixedCsv =
+  "source_file;source_row;record_type;date;description;category;amount;currency;Ana_net;Vid_net;Guest_net;payer;recipient;accounting_status\n" +
+  'trip;1;expense;2025-10-05;"Museum; entry";Entertainment - Other;14,00;EUR;7,00;-7,00;;;;active\n' +
+  "trip;2;settlement;2025-10-06;Paid guest;Payment;3,00;EUR;3,00;;-3,00;Ana;Guest;historical\n" +
+  "trip;3;expense;2025-10-07;Exact split;Sports;9,00;EUR;-2,00;2,00;;;;active\n";
+
+async function uploadCsv(agent, csv) {
+  const page = await agent.get(importUrl).expect(200);
+  const result = await agent
+    .post(importUrl + "/upload")
+    .field("_csrf", hidden(page, "_csrf"))
+    .attach("csv", Buffer.from(csv), "trip.csv")
+    .expect(303);
+  return new URL(
+    result.headers.location,
+    "http://example.test",
+  ).searchParams.get("draft");
+}
+
+test("Splitwise CSV import defaults to historical and imports rounds and payments without changing balances", async (t) => {
+  const { db, ana } = await fixture(t);
+  const draft = await uploadCsv(ana, splitwiseCsv);
+  const mapping = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { draft, destination: "1", action: "map" },
+    200,
+  );
+  assert.match(mapping.text, /name="category_0"/);
+  assert.match(mapping.text, /value="sports" selected/);
+  const fields = {
+    draft,
+    destination: "1",
+    member_0: "1",
+    member_1: "2",
+    category_0: "sports",
+  };
+  const preview = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, action: "preview" },
+    200,
+  );
+  assert.match(preview.text, /name="previewToken"/);
+  const result = await post(ana, importUrl, importUrl, {
+    ...fields,
+    action: "confirm",
+    previewToken: hidden(preview, "previewToken"),
+  });
+  assert.match(result.headers.location, /imports\/history/);
+  await ana
+    .get(result.headers.location)
+    .expect(200)
+    .expect(/Ball, &#34;training&#34;/);
+  assert.equal(net(db) ?? 0n, 0n);
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT kind,accounting_status,amount_minor FROM csv_import_records ORDER BY id",
+      )
+      .all()
+      .map((row) => Object.values(row)),
+    [
+      ["expense", "historical", 1001],
+      ["settlement", "historical", 100],
+    ],
+  );
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT share_minor FROM csv_import_entries WHERE record_id=1 ORDER BY membership_id",
+      )
+      .all()
+      .map((row) => row.share_minor),
+    [500, 501],
+  );
+  await ana
+    .get(root + "/expenses?category=sports")
+    .expect(200)
+    .expect(/Ball, &#34;training&#34;/);
+  await ana
+    .get(root + "/settlements?status=historical")
+    .expect(200)
+    .expect(/record=2/);
+  const groups = groupService(db),
+    ledger = ledgerService(db, groups, { list: () => ({ items: [] }) });
+  const report = statisticsService(
+    db,
+    groups,
+    ledger,
+    ["sports"],
+    projectService(db, groups),
+  ).report(
+    groups.requireGroup(1, 1),
+    { preset: "custom", from: "2025-10-01", to: "2025-10-31" },
+    "settlements",
+  );
+  assert.equal(report.total, 1001n);
+  assert.equal(report.payments[0].accounting_status, "historical");
+  const duplicate = await uploadCsv(ana, splitwiseCsv);
+  const repeated = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, draft: duplicate, action: "preview" },
+    200,
+  );
+  assert.doesNotMatch(repeated.text, /name="previewToken"/);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_batches").get().n,
+    1,
+  );
+});
+
+test("custom import previews exact net changes, enforces subgroup permissions and rolls back a failed batch", async (t) => {
+  const { db, ana, vid, other } = await fixture(t);
+  await post(ana, projectRoot, projectRoot + "/new", {
+    name: "CSV trip",
+    members: [1, 2],
+    settlements: "0",
+  });
+  const destination = "1/1",
+    draft = await uploadCsv(ana, mixedCsv);
+  const fields = {
+    draft,
+    destination,
+    member_0: "1",
+    member_1: "2",
+    member_2: "external",
+    category_0: "leisure",
+    category_1: "sports",
+  };
+  const preview = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, action: "preview" },
+    200,
+  );
+  const confirm = {
+    ...fields,
+    action: "confirm",
+    previewToken: hidden(preview, "previewToken"),
+  };
+  const foreign = await uploadCsv(vid, mixedCsv);
+  await post(
+    vid,
+    importUrl,
+    importUrl,
+    { ...fields, draft: foreign, action: "preview" },
+    403,
+  );
+  const outsider = await uploadCsv(other, mixedCsv);
+  await post(
+    other,
+    importUrl,
+    importUrl,
+    { ...fields, draft: outsider, action: "preview" },
+    404,
+  );
+  await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, member_1: "external", action: "preview" },
+    422,
+  );
+  db.exec(
+    "CREATE TRIGGER reject_test_csv BEFORE INSERT ON csv_import_entries WHEN NEW.source_name='Guest' BEGIN SELECT RAISE(ABORT,'rollback test'); END",
+  );
+  await post(ana, importUrl, importUrl, confirm, 500);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_batches").get().n,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_records").get().n,
+    0,
+  );
+  db.exec("DROP TRIGGER reject_test_csv");
+  await post(ana, importUrl, importUrl, confirm);
+  assert.equal(net(db) ?? 0n, 0n);
+  assert.equal(net(db, 1), 500n);
+  assert.equal(
+    db
+      .prepare(
+        "SELECT membership_id FROM csv_import_entries WHERE source_name='Guest'",
+      )
+      .get().membership_id,
+    null,
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT payer_membership_id FROM csv_import_records WHERE title='Exact split'",
+      )
+      .get().payer_membership_id,
+    null,
+  );
+  const close = projectRoot + "/1/close";
+  const page = await ana.get(close).expect(200);
+  await post(ana, close, close, {
+    mode: "transfer",
+    preview: hidden(page, "preview"),
+  });
+  assert.equal(net(db), 500n);
+  assert.equal(net(db, 1), 0n);
+  await ana
+    .get(projectRoot + "/1/expenses")
+    .expect(200)
+    .expect(/Museum; entry/);
+  await ana
+    .get(projectRoot + "/1/settlements")
+    .expect(200)
+    .expect(/Guest/);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("CSV source validation rejects unbalanced rows and requires confirmation for similar purchases", async (t) => {
+  const { db, ana } = await fixture(t);
+  const draft = await uploadCsv(ana, splitwiseCsv);
+  const fields = {
+    draft,
+    destination: "1",
+    member_0: "1",
+    member_1: "2",
+    category_0: "sports",
+    action: "preview",
+  };
+  const first = await post(ana, importUrl, importUrl, fields, 200);
+  await post(ana, importUrl, importUrl, {
+    ...fields,
+    action: "confirm",
+    previewToken: hidden(first, "previewToken"),
+  });
+  const modified = splitwiseCsv.replace(
+    ",Total balance,,0,EUR,4.01,-4.01\r\n",
+    "",
+  );
+  const similar = await uploadCsv(ana, modified);
+  const second = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, draft: similar },
+    200,
+  );
+  assert.match(second.text, /name="acceptSimilar"/);
+  const confirm = {
+    ...fields,
+    draft: similar,
+    action: "confirm",
+    previewToken: hidden(second, "previewToken"),
+  };
+  await post(ana, importUrl, importUrl, confirm, 422);
+  await post(ana, importUrl, importUrl, { ...confirm, acceptSimilar: "yes" });
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM csv_import_records WHERE kind='expense'")
+      .get().n,
+    2,
+  );
+  const token = hidden(await ana.get(importUrl).expect(200), "_csrf");
+  for (const invalid of [
+    splitwiseCsv.replace("-5.01", "-5.00"),
+    mixedCsv.replace(";;;;active", ";;;;invalid"),
+  ]) {
+    await ana
+      .post(importUrl + "/upload")
+      .field("_csrf", token)
+      .attach("csv", Buffer.from(invalid), "invalid.csv")
+      .expect(422);
+  }
+  await ana
+    .post(importUrl + "/upload")
+    .attach("csv", Buffer.from(splitwiseCsv), "unauthorized.csv")
+    .expect(403);
+  assert.equal(net(db) ?? 0n, 0n);
+});
+
+test("mixed currency files require explicit opt-in to omit nonmatching rows", async (t) => {
+  const { db, ana } = await fixture(t);
+  const csv = mixedCsv.replace("3,00;EUR;3,00", "3,00;THB;3,00");
+  const draft = await uploadCsv(ana, csv);
+  const fields = {
+    draft,
+    destination: "1",
+    member_0: "1",
+    member_1: "2",
+    member_2: "external",
+    category_0: "leisure",
+    category_1: "sports",
+  };
+  await post(ana, importUrl, importUrl, { ...fields, action: "preview" }, 422);
+  const preview = await post(
+    ana,
+    importUrl,
+    importUrl,
+    { ...fields, matchingCurrency: "yes", action: "preview" },
+    200,
+  );
+  assert.match(preview.text, /name="matchingCurrency" value="yes"/);
+  await post(ana, importUrl, importUrl, {
+    ...fields,
+    matchingCurrency: "yes",
+    action: "confirm",
+    previewToken: hidden(preview, "previewToken"),
+  });
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM csv_import_records").get().n,
+    2,
+  );
+  assert.equal(net(db), 500n);
+});

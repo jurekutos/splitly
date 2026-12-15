@@ -12,6 +12,8 @@ import { settlementService } from "./settlements.js";
 import { mountSettlements } from "./settlement-routes.js";
 import { statisticsService } from "./statistics.js";
 import { exportService } from "./exports.js";
+import { mountImport } from "./import-routes.js";
+import { importService } from "./import-service.js";
 import { mountStatistics } from "./statistics-routes.js";
 
 export function groupPath(id) {
@@ -99,6 +101,15 @@ export function mountGroups(
         moneyLabel(amount, currency, res.locals.locale),
     });
     next();
+  });
+  mountImport(router, {
+    groups,
+    projects,
+    imports: importService(db, groups, projects, ledger),
+    checkCsrf: context.checkCsrf,
+    limit,
+    render,
+    ctx,
   });
   router.get("/", (req, res) => {
     if (

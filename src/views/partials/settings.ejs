@@ -7,6 +7,7 @@
     <% for (const item of sections) { %>
       <a class="side-link" href="/app/settings?section=<%= item %>" <%= settingsSection===item?'aria-current=page':'' %>><%= t(item) %></a>
     <% } %>
+    <a class="side-link" href="/app/settings/import"><%= t('importTitle') %></a>
   </nav>
   <div class="settings-content stack">
     <section class="panel stack" data-settings-leave hidden aria-labelledby="settings-unsaved">

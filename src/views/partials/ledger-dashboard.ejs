@@ -77,7 +77,7 @@
         <div class="row spread"><h2><%= t('recentPeriodExpenses') %></h2><a href="<%= base %>/expenses?<%= ledgerView.expenseLink %>"><%= t('viewPeriodExpenses') %></a></div>
         <% if (!ledgerView.recent.length) { %><p class="dashboard-empty"><%= t('noExpenses') %></p><% } %>
         <ul class="expense-list">
-          <% for (const item of ledgerView.recent) { %><li><a class="finance-row" data-panel="drawer" href="<%= base %>/expenses/<%= item.id %>">
+          <% for (const item of ledgerView.recent) { %><li><a class="finance-row" <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : base+'/expenses'+ '/'+item.id %>">
             <span class="person"><span class="category-icon"><%- include('icon',{name:item.category_code}) %></span><span><strong><%= item.title %></strong><small><time datetime="<%= item.date %>"><%= exactDate.format(asDate(item.date)) %></time> · <%= item.payer_name %></small></span></span>
             <strong class="finance-amount"><%= money(item.amount_minor,currency) %></strong>
           </a></li><% } %>

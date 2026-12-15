@@ -96,7 +96,7 @@
       <div class="row spread"><h2><%= t('recentPeriodExpenses') %></h2><a class="button" href="<%= projectRoot %>/expenses"><%= t('allExpenses') %></a></div>
       <% if (!recent.length) { %><p class="hint"><%= t('noExpenses') %></p><% } %>
       <ul class="expense-list"><% for (const item of recent) { %><li class="row spread">
-        <a data-panel="drawer" href="<%= groupRoot %>/expenses/<%= item.id %>"><%= item.title %></a>
+        <a <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : groupRoot+'/expenses'+ '/'+item.id %>"><%= item.title %></a>
         <strong><%= money(item.amount_minor,currentGroup.currency) %></strong>
       </li><% } %></ul>
     </section>

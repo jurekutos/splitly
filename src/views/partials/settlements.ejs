@@ -1,6 +1,6 @@
 <% const root = locals.settlementRoot || groupPath(currentGroup.id) + '/settlements';
    const currency = currentGroup.currency;
-   const paymentUrl = (item) => item.project_id
+   const paymentUrl = (item) => item.id < 0 ? "/app/imports/history?group="+currentGroup.id+"&record="+(-item.id)+(item.project_id?"&project="+item.project_id:"") : item.project_id
      ? groupPath(currentGroup.id) + '/projects/' + item.project_id + '/settlements/' + item.id
      : root + '/' + item.id;
    const date = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {day:locale === 'de' ? '2-digit' : 'numeric', month:locale === 'en' ? 'short' : locale === 'de' ? '2-digit' : 'numeric', year:'numeric', timeZone:'UTC'});
@@ -16,6 +16,7 @@
     <div><a class="button primary" href="<%= root %>/new" data-panel="modal"><%- include('icon',{name:'plus'}) %><%= t('recordSettlement') %></a></div>
   <% } %>
   <%- include('ledger-outstanding') %>
+  <% if (outstanding.breakdown) { %><%- include('settlement-breakdown') %><% } %>
   <% const f = listing.filters;
      const activeDates = period === 'custom';
      const activeCount = [f.member,f.status,f.sort !== 'newest'].filter(Boolean).length;
@@ -44,10 +45,10 @@
           <% for (const member of listing.members) { %><option value="<%= member.id %>" <%= String(member.id) === f.member ? 'selected' : '' %>><%= member.name %><%= member.left_at ? ' · ' + t('formerMember') : '' %></option><% } %>
         </select></label>
         <label><%= t('status') %><select name="status"><option value=""><%= t('all') %></option>
-          <% for (const key of ['active','reversed']) { %><option value="<%= key %>" <%= f.status === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
+          <% for (const key of ['active','reversed','historical']) { %><option value="<%= key %>" <%= f.status === key ? 'selected' : '' %>><%= t(key==='historical'?'importHistorical':key) %></option><% } %>
         </select></label>
         <label><%= t('sort') %><select name="sort">
-          <% for (const key of ['newest','oldest','largest','smallest']) { %><option value="<%= key %>" <%= f.sort === key ? 'selected' : '' %>><%= t(key) %></option><% } %>
+          <% for (const key of ['newest','oldest','largest','smallest']) { %><option value="<%= key %>" <%= f.sort === key ? 'selected' : '' %>><%= t(key==='historical'?'importHistorical':key) %></option><% } %>
         </select></label>
       </div>
 
@@ -58,14 +59,14 @@
       <table class="data-table desktop-table">
         <thead><tr><th><%= t('settlementDate') %></th><th><%= t('paymentSender') %></th><th><%= t('paymentRecipient') %></th>
           <th class="amount-cell"><%= t('amount') %></th><th><%= t('status') %></th><th><%= t('actions') %></th></tr></thead>
-        <tbody><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %><tr data-record-row>
+        <tbody><% for (const item of listing.rows) { const status = item.accounting_status === 'historical' ? 'importHistorical' : item.reversed_at ? 'reversed' : 'active'; %><tr data-record-row>
           <td><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time></td><td><%= item.sender_name %></td><td><%= item.recipient_name %></td>
           <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td><span class="status" data-status="<%= status %>"><%= t(status) %></span></td>
-          <td><a data-panel="drawer" href="<%= paymentUrl(item) %>"><%= t('details') %></a></td>
+          <td><a <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= paymentUrl(item) %>"><%= t('details') %></a></td>
         </tr><% } %></tbody>
       </table>
-      <div class="card-list"><% for (const item of listing.rows) { const status = item.reversed_at ? 'reversed' : 'active'; %>
-        <a class="mobile-record" data-panel="drawer" href="<%= paymentUrl(item) %>">
+      <div class="card-list"><% for (const item of listing.rows) { const status = item.accounting_status === 'historical' ? 'importHistorical' : item.reversed_at ? 'reversed' : 'active'; %>
+        <a class="mobile-record" <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= paymentUrl(item) %>">
           <span class="category-icon"><%- include('icon',{name:'settlements'}) %></span>
           <span><strong><%= item.sender_name %> → <%= item.recipient_name %></strong><small><%= dateLabel(item.date) %> · <%= t(status) %></small></span>
           <strong class="amount-cell"><%= money(item.amount_minor,item.currency) %></strong>

@@ -1,0 +1,33 @@
+<% const { rows, sources } = outstanding.breakdown;
+   const moneyDirection = (net) => net === 0n ? money(0n, currentGroup.currency)
+     : (net > 0n ? '+' : '') + money(net, currentGroup.currency);
+   const transferDate = new Intl.DateTimeFormat(locale, {dateStyle:'medium',timeZone:'UTC'});
+%>
+<section class="panel stack">
+  <h2><%= t('settlementBreakdown') %></h2>
+  <p class="hint"><%= t('settlementBreakdownHelp') %></p>
+  <div class="settings-grid">
+    <% for (const member of rows) { %>
+      <article class="transfer-card">
+        <h3><%= member.name %></h3>
+        <dl class="stack">
+          <% for (const [label, value] of [['settlementGroupNet', member.groupNet], ['settlementTransferred', member.transferred], ['settlementCombined', member.net]]) { %>
+            <div class="row spread"><dt><%= t(label) %></dt><dd><strong><%= moneyDirection(value) %></strong></dd></div>
+          <% } %>
+        </dl>
+      </article>
+    <% } %>
+  </div>
+  <% if (sources.length) { %>
+    <details class="stack">
+      <summary><%= t('settlementTransferred') %></summary>
+      <% for (const source of sources) { %>
+        <article class="stack">
+          <h3><a href="<%= groupPath(currentGroup.id) %>/projects/<%= source.id %>/settlements"><%= source.name %></a></h3>
+          <p class="hint"><%= t('settlementTransferDate') %> <time datetime="<%= source.date %>"><%= transferDate.format(new Date(source.date + 'T00:00:00Z')) %></time></p>
+          <%- include('project-transfer-list', {entries:source.entries, names:outstanding.memberNames}) %>
+        </article>
+      <% } %>
+    </details>
+  <% } %>
+</section>

@@ -35,7 +35,9 @@ export function mountSettlements(
     });
 
   scoped.get("/settlements", (req, res) => {
-    const outstanding = ledger.overview(req.group.id, pool(req));
+    const outstanding = req.project
+      ? ledger.overview(req.group.id, pool(req))
+      : ledger.groupSettlementOverview(req.group.id, req.group.membership_id);
     try {
       const { from, to } = req.query;
       const period = req.query.period ?? (from || to ? "custom" : "all");

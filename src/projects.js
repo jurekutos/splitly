@@ -16,10 +16,12 @@ export function projectService(db, groups) {
     "SELECT membership_id FROM project_members WHERE group_id=? AND project_id=? ORDER BY membership_id",
   );
   const historicalPayments = db.prepare(
-    "SELECT 1 FROM settlements WHERE group_id=? AND project_id IS ? LIMIT 1",
+    `SELECT 1 FROM reported_settlements s WHERE group_id=$group
+      AND (CASE WHEN $project IS NULL THEN ${mainPool("s")} ELSE s.project_id=$project END)
+      AND coalesce(s.accounting_status,'active')='active' LIMIT 1`,
   );
   const hasExpenses = db.prepare(
-    "SELECT 1 FROM expenses WHERE group_id=? AND project_id=? LIMIT 1",
+    "SELECT 1 FROM spending_expenses WHERE group_id=? AND project_id=? AND coalesce(accounting_status,'active')='active' LIMIT 1",
   );
   const insertMember = db.prepare(
     "INSERT INTO project_members VALUES (?,?,?,?)",
@@ -28,12 +30,15 @@ export function projectService(db, groups) {
     SELECT 1 FROM project_members pm WHERE pm.group_id=p.group_id AND pm.project_id=p.id AND pm.membership_id=?
   ) AS accessible FROM projects p WHERE p.group_id=? ORDER BY p.updated_at DESC, p.id DESC`);
   const amounts = db.prepare(
-    "SELECT amount_minor FROM expenses WHERE group_id=? AND project_id=? AND deleted_at IS NULL AND date BETWEEN ? AND ?",
+    "SELECT amount_minor FROM spending_expenses WHERE group_id=? AND project_id=? AND deleted_at IS NULL AND date BETWEEN ? AND ?",
   );
   const hasParticipation =
     db.prepare(`SELECT 1 FROM expenses e WHERE e.group_id=? AND e.project_id=? AND
     (e.payer_membership_id=? OR EXISTS (SELECT 1 FROM expense_allocations a
       WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?)) LIMIT 1`);
+  const importedParticipation = db.prepare(`SELECT 1 FROM csv_import_entries e
+    JOIN csv_import_records r ON r.group_id=e.group_id AND r.id=e.record_id
+    WHERE r.group_id=? AND r.project_id=? AND e.membership_id=? LIMIT 1`);
   const memberIds = (groupId, projectId) =>
     members.all(groupId, projectId).map(({ membership_id }) => membership_id);
 
@@ -60,8 +65,8 @@ export function projectService(db, groups) {
     const after = pool(groupId, target);
     if (
       before !== after &&
-      (historicalPayments.get(groupId, before) ||
-        historicalPayments.get(groupId, after))
+      (historicalPayments.get({ group: groupId, project: before }) ||
+        historicalPayments.get({ group: groupId, project: after }))
     )
       throw new InputError("projectPoolLocked");
   }
@@ -110,9 +115,9 @@ export function projectService(db, groups) {
       if (
         previous &&
         settlements !== previous.include_in_group_settlements &&
-        (historicalPayments.get(groupId, id) ||
+        (historicalPayments.get({ group: groupId, project: id }) ||
           (hasExpenses.get(groupId, id) &&
-            historicalPayments.get(groupId, null)))
+            historicalPayments.get({ group: groupId, project: null })))
       )
         throw new InputError("projectPoolLocked");
       if (
@@ -120,7 +125,8 @@ export function projectService(db, groups) {
         oldMembers.some(
           (member) =>
             !selected.includes(member) &&
-            hasParticipation.get(groupId, id, member, member),
+            (hasParticipation.get(groupId, id, member, member) ||
+              importedParticipation.get(groupId, id, member)),
         )
       )
         throw new InputError("projectMemberHistory");

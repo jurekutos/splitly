@@ -114,6 +114,8 @@
           <%- include('partials/settlements') %>
         <% } else if (['statistics', 'export'].includes(screen)) { %>
           <%- include('partials/statistics') %>
+        <% } else if (['csvImport','csvImportHistory'].includes(screen)) { %>
+          <%- include('partials/csv-import') %>
         <% } else if (screen === 'settings') { %>
           <%- include('partials/settings') %>
         <% } else if (screen === 'placeholder') { %>

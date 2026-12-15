@@ -23,23 +23,23 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       WHEN $scope='default' THEN ${groupSpending("e")} ELSE 1 END)
     AND ($category IS NULL OR e.category_code = $category)
     AND ($member IS NULL OR e.payer_membership_id = $member OR EXISTS (
-      SELECT 1 FROM expense_allocations filtered WHERE filtered.group_id = e.group_id
+      SELECT 1 FROM spending_allocations filtered WHERE filtered.group_id = e.group_id
         AND filtered.expense_id = e.id AND filtered.membership_id = $member))
     AND ($payer IS NULL OR e.payer_membership_id = $payer)
     AND ($participant IS NULL OR EXISTS (
-      SELECT 1 FROM expense_allocations p WHERE p.group_id=e.group_id AND p.expense_id=e.id AND p.membership_id=$participant))`;
+      SELECT 1 FROM spending_allocations p WHERE p.group_id=e.group_id AND p.expense_id=e.id AND p.membership_id=$participant))`;
   const expenseRows =
-    db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id, ${projectVisible("e", "$viewer")} AS visible
-    FROM expenses e WHERE ${expenseFilter} ORDER BY e.date, e.id`);
+    db.prepare(`SELECT e.id, e.title, e.date, e.amount_minor, e.category_code, e.payer_membership_id, e.payer_name,e.accounting_status, ${projectVisible("e", "$viewer")} AS visible
+    FROM spending_expenses e WHERE ${expenseFilter} ORDER BY e.date, e.id`);
   const comparisonRows = db.prepare(
-    `SELECT e.amount_minor, e.category_code FROM expenses e WHERE ${expenseFilter}`,
+    `SELECT e.amount_minor, e.category_code FROM spending_expenses e WHERE ${expenseFilter}`,
   );
   const allocationRows =
-    db.prepare(`SELECT a.membership_id, a.amount_minor FROM expenses e
-    JOIN expense_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id WHERE ${expenseFilter}`);
+    db.prepare(`SELECT a.membership_id, a.amount_minor FROM spending_expenses e
+    JOIN spending_allocations a ON a.group_id = e.group_id AND a.expense_id = e.id WHERE ${expenseFilter}`);
   const recentSettlements =
-    db.prepare(`SELECT id, project_id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at
-    FROM settlements s WHERE group_id = $groupId
+    db.prepare(`SELECT id, project_id, date, amount_minor, sender_membership_id, recipient_membership_id, reversed_at, payer_name, recipient_name, accounting_status
+    FROM reported_settlements s WHERE group_id = $groupId
     AND (CASE WHEN $paymentPool IS NULL THEN ${mainPool("s")} ELSE s.project_id=$paymentPool END)
     AND ${projectVisible("s", "$viewer")} AND date BETWEEN $from AND $to
     AND ($member IS NULL OR sender_membership_id = $member OR recipient_membership_id = $member)
@@ -120,6 +120,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
     let total = 0n;
     let expenseCount = 0;
     let hasRestricted = false;
+    let hasImported = false;
     const buckets = timeBuckets(period.from, period.to);
     const spending = new Map();
     for (const row of expenseRows.iterate({
@@ -130,10 +131,12 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       total += amount;
       expenseCount++;
       if (!row.visible) hasRestricted = true;
+      if (row.id < 0) hasImported = true;
       increment(monthly, row.date.slice(0, 7), amount);
       increment(yearly, row.date.slice(0, 4), amount);
       increment(byCategory, row.category_code, amount);
-      increment(paid, row.payer_membership_id, amount);
+      if (row.payer_membership_id)
+        increment(paid, row.payer_membership_id, amount);
       const day = spending.get(row.date) ?? {
         date: row.date,
         amount: 0n,
@@ -157,7 +160,8 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       }
     }
     for (const row of allocationRows.iterate(params))
-      increment(shares, row.membership_id, row.amount_minor);
+      if (row.amount_minor !== null)
+        increment(shares, row.membership_id, row.amount_minor);
     const page = Math.min(positiveId(query.paymentPage) ?? 1, 1_000_000);
     const payments = recentSettlements.all({
       groupId,
@@ -206,6 +210,7 @@ export function statisticsService(db, groups, ledger, categories, projects) {
       selectedProject,
       paymentPool,
       hasRestricted,
+      hasImported,
       projects: projects.list(group),
       people,
       member,

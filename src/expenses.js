@@ -201,13 +201,13 @@ export function expenseService(db, groups, projects) {
     }
     if (participant) {
       where.push(
-        "EXISTS (SELECT 1 FROM expense_allocations a WHERE a.group_id = e.group_id AND a.expense_id = e.id AND a.membership_id = ?)",
+        "EXISTS (SELECT 1 FROM spending_allocations a WHERE a.group_id = e.group_id AND a.expense_id = e.id AND a.membership_id = ?)",
       );
       args.push(positiveId(participant));
     }
     if (member) {
       where.push(
-        "(e.payer_membership_id = ? OR EXISTS (SELECT 1 FROM expense_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?))",
+        "(e.payer_membership_id = ? OR EXISTS (SELECT 1 FROM spending_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?))",
       );
       const id = positiveId(member);
       args.push(id, id);
@@ -305,10 +305,10 @@ export function expenseService(db, groups, projects) {
       if (!ordering.has(values.sort)) throw new InputError("filterError");
       const rows = db
         .prepare(
-          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, e.project_id, p.name AS project_name, u.name AS payer_name,
-            (SELECT a.amount_minor FROM expense_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?) AS my_share
-        FROM expenses e JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
-        JOIN users u ON u.id = m.user_id LEFT JOIN projects p ON p.id=e.project_id WHERE ${where} ORDER BY ${ordering.get(values.sort)} LIMIT ? OFFSET ?`,
+          `SELECT e.id, e.title, e.date, e.amount_minor, e.currency, e.category_code, e.project_id, p.name AS project_name, coalesce(u.name,e.payer_name) AS payer_name,e.accounting_status,
+            (SELECT a.amount_minor FROM spending_allocations a WHERE a.group_id=e.group_id AND a.expense_id=e.id AND a.membership_id=?) AS my_share
+        FROM spending_expenses e LEFT JOIN group_memberships m ON m.group_id = e.group_id AND m.id = e.payer_membership_id
+        LEFT JOIN users u ON u.id = m.user_id LEFT JOIN projects p ON p.id=e.project_id WHERE ${where} ORDER BY ${ordering.get(values.sort)} LIMIT ? OFFSET ?`,
         )
         .all(membershipId, ...args, pageSize + 1, pageSize * (page - 1));
       return {

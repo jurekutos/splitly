@@ -76,18 +76,18 @@
           <% } %>
         </tr></thead>
         <tbody><% for (const item of listing.items) { %><tr data-record-row>
-          <td><a class="data-title" data-panel="drawer" href="<%= root %>/<%= item.id %>"><span class="category-icon"><%- include('icon',{name:item.category_code}) %></span><%= item.title %></a><% if (!currentProject && item.project_name) { %><small class="hint expense-project-label"><%= item.project_name %></small><% } %></td>
-          <td><%= t(item.category_code) %></td><td><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time></td><td><%= item.payer_name %></td>
-          <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td class="amount-cell"><%= money(item.my_share ?? 0,item.currency) %></td>
+          <td><a class="data-title" <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : root+ '/'+item.id %>"><span class="category-icon"><%- include('icon',{name:item.category_code}) %></span><%= item.title %></a><% if (item.accounting_status === 'historical') { %><small class="hint expense-project-label"><%= t('importHistorical') %></small><% } %><% if (!currentProject && item.project_name) { %><small class="hint expense-project-label"><%= item.project_name %></small><% } %></td>
+          <td><%= t(item.category_code) %></td><td><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time></td><td><%= item.payer_name || t('importUnknown') %></td>
+          <td class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong></td><td class="amount-cell"><%= item.my_share === null && item.id < 0 ? t('importUnknown') : money(item.my_share ?? 0,item.currency) %></td>
         </tr><% } %></tbody>
       </table>
     </section>
     <div class="card-list">
       <% for (const item of listing.items) { %>
-        <a class="mobile-record" data-panel="drawer" href="<%= root %>/<%= item.id %>">
+        <a class="mobile-record" <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : root+ '/'+item.id %>">
           <span class="category-icon"><%- include('icon',{name:item.category_code}) %></span>
-          <span><strong><%= item.title %></strong><small><%= item.project_name && !currentProject ? item.project_name + ' · ' : '' %><%= dateLabel(item.date) %> · <%= item.payer_name %></small></span>
-          <span class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong><small><%= t('myShare') %> · <%= money(item.my_share ?? 0,item.currency) %></small></span>
+          <span><strong><%= item.title %></strong><small><% if (item.accounting_status === 'historical') { %><%= t('importHistorical') %> &middot; <% } %><%= item.project_name && !currentProject ? item.project_name + ' · ' : '' %><%= dateLabel(item.date) %> · <%= item.payer_name || t('importUnknown') %></small></span>
+          <span class="amount-cell"><strong><%= money(item.amount_minor,item.currency) %></strong><small><%= t('myShare') %> · <%= item.my_share === null && item.id < 0 ? t('importUnknown') : money(item.my_share ?? 0,item.currency) %></small></span>
         </a>
       <% } %>
     </div>

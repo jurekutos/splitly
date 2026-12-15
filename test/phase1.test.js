@@ -70,12 +70,12 @@ async function lastMessage(mailbox) {
   return message;
 }
 
-test("migrations enforce foreign keys and seed exactly the 14 localized category keys", async (t) => {
+test("migrations enforce foreign keys and seed exactly the 15 localized category keys", async (t) => {
   const { db } = await setup(t);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   assert.equal(
     db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n,
-    8,
+    10,
   );
   const codes = db
     .prepare("SELECT code FROM expense_categories ORDER BY code")
@@ -93,6 +93,7 @@ test("migrations enforce foreign keys and seed exactly the 14 localized category
     "other",
     "pets",
     "phone",
+    "sports",
     "transport",
     "travel",
     "utilities",

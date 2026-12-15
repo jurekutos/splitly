@@ -40,8 +40,13 @@ export function settlementService(db, groups, ledger, projects) {
     JOIN users a ON a.id = sender.user_id
     JOIN group_memberships recipient ON recipient.group_id = s.group_id AND recipient.id = s.recipient_membership_id
     JOIN users b ON b.id = recipient.user_id`;
-  const select = `SELECT s.id, s.project_id, s.currency, s.amount_minor, s.date, s.reversed_at,
-    a.name AS sender_name, b.name AS recipient_name ${memberJoins}`;
+  const select = `SELECT s.id, s.project_id, s.currency, s.amount_minor, s.date, s.reversed_at,s.accounting_status,
+    coalesce(a.name,s.payer_name) AS sender_name, coalesce(b.name,s.recipient_name) AS recipient_name
+    FROM reported_settlements s
+    LEFT JOIN group_memberships sender ON sender.group_id=s.group_id AND sender.id=s.sender_membership_id
+    LEFT JOIN users a ON a.id=sender.user_id
+    LEFT JOIN group_memberships recipient ON recipient.group_id=s.group_id AND recipient.id=s.recipient_membership_id
+    LEFT JOIN users b ON b.id=recipient.user_id`;
 
   const byId =
     db.prepare(`SELECT s.*, a.name AS sender_name, b.name AS recipient_name, recorder.name AS recorded_by
@@ -190,7 +195,7 @@ export function settlementService(db, groups, ledger, projects) {
         (from && !validDate(from)) ||
         (to && !validDate(to)) ||
         (from && to && from > to) ||
-        (status && !["active", "reversed"].includes(status)) ||
+        (status && !["active", "reversed", "historical"].includes(status)) ||
         !order.has(sort) ||
         (member && !members.some(({ id }) => id === who))
       )
@@ -204,8 +209,8 @@ export function settlementService(db, groups, ledger, projects) {
         AND ${projectVisible("s", "$viewer")}
         AND ($from IS NULL OR s.date >= $from) AND ($to IS NULL OR s.date <= $to)
         AND ($member IS NULL OR s.sender_membership_id = $member OR s.recipient_membership_id = $member)
-        AND ($status = '' OR ($status = 'active' AND s.reversed_at IS NULL) OR ($status = 'reversed' AND s.reversed_at IS NOT NULL))
-        AND ($search = '' OR instr(case_fold(a.name), case_fold($search)) > 0 OR instr(case_fold(b.name), case_fold($search)) > 0
+        AND ($status = '' OR ($status = 'active' AND s.reversed_at IS NULL AND s.accounting_status IS NOT 'historical') OR ($status='historical' AND s.accounting_status='historical') OR ($status = 'reversed' AND s.reversed_at IS NOT NULL))
+        AND ($search = '' OR instr(case_fold(coalesce(a.name,s.payer_name)), case_fold($search)) > 0 OR instr(case_fold(coalesce(b.name,s.recipient_name)), case_fold($search)) > 0
           OR instr(case_fold(s.note), case_fold($search)) > 0)
         ORDER BY ${order.get(sort)} LIMIT $limit OFFSET $offset`,
         )

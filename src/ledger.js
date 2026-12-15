@@ -1,5 +1,6 @@
 import { InputError } from "./audit.js";
-import { groupSpending, mainPool } from "./projects.js";
+import { transaction } from "./db.js";
+import { groupSpending, mainPool, projectVisible } from "./projects.js";
 import { today, validDate } from "./expenses.js";
 import {
   dashboardSpendingChart,
@@ -110,22 +111,34 @@ export function ledgerService(db, groups, expenses) {
     SELECT e.membership_id, CAST(CASE WHEN $pool IS NULL THEN e.signed_amount_minor
       ELSE -e.signed_amount_minor END AS TEXT), NULL, t.date
     FROM subgroup_transfers t JOIN subgroup_transfer_entries e ON e.transfer_id=t.id
-    WHERE t.group_id=$groupId AND ($pool IS NULL OR t.project_id=$pool)`;
+    WHERE t.group_id=$groupId AND ($pool IS NULL OR t.project_id=$pool)
+    UNION ALL
+    SELECT e.membership_id,e.signed_amount_minor,NULL,r.date
+    FROM csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
+    WHERE r.group_id=$groupId AND r.accounting_status='active'
+      AND (CASE WHEN $pool IS NULL THEN ${mainPool("r")} ELSE r.project_id=$pool END)`;
   const allEntries = db.prepare(allEntriesSql);
   const orderedEntries = db.prepare(
     `SELECT member_id, amount, date FROM (${allEntriesSql}) WHERE date <= $end ORDER BY date`,
   );
-  const periodEntries = db.prepare(
-    expenseEntries(`e.date BETWEEN $from AND $to AND
-    (CASE WHEN $project IS NOT NULL THEN e.project_id=$project
-          WHEN $scope='regular' THEN e.project_id IS NULL
-          WHEN $scope='default' THEN ${groupSpending("e")} ELSE 1 END)`),
-  );
+  const selectedExpensePeriod = (
+    alias,
+  ) => `${alias}.date BETWEEN $from AND $to AND
+    (CASE WHEN $project IS NOT NULL THEN ${alias}.project_id=$project
+          WHEN $scope='regular' THEN ${alias}.project_id IS NULL
+          WHEN $scope='default' THEN ${groupSpending(alias)} ELSE 1 END)`;
+  const periodEntries = db.prepare(expenseEntries(selectedExpensePeriod("e")));
+  const importedPeriodEntries = db.prepare(`
+    SELECT e.membership_id,e.signed_amount_minor,e.share_minor
+    FROM csv_import_records r JOIN csv_import_entries e ON e.group_id=r.group_id AND e.record_id=r.id
+    WHERE r.group_id=$groupId AND r.kind='expense' AND r.accounting_status='active'
+      AND ${selectedExpensePeriod("r")}
+  `);
   const poolMembers = db.prepare(
     "SELECT membership_id FROM project_members WHERE group_id=? AND project_id=?",
   );
   const periodExpenses = db.prepare(`
-    SELECT e.date, e.category_code, e.amount_minor FROM expenses e
+    SELECT e.date, e.category_code, e.amount_minor FROM spending_expenses e
     WHERE e.group_id=? AND e.deleted_at IS NULL AND e.date BETWEEN ? AND ? AND ${groupSpending("e")} ORDER BY e.date, e.id
   `);
 
@@ -196,6 +209,61 @@ export function ledgerService(db, groups, expenses) {
     };
   }
 
+  const incomingTransfers = db.prepare(`
+    SELECT t.project_id, t.date, p.name, ${projectVisible("t", "$viewer")} AS visible,
+      e.membership_id, CAST(e.signed_amount_minor AS TEXT) AS amount
+    FROM subgroup_transfers t
+    JOIN projects p ON p.group_id=t.group_id AND p.id=t.project_id
+    JOIN subgroup_transfer_entries e ON e.group_id=t.group_id AND e.transfer_id=t.id
+    WHERE t.group_id=$groupId ORDER BY t.date DESC, t.id DESC, e.membership_id
+  `);
+
+  function groupSettlementOverview(groupId, viewer) {
+    return transaction(
+      db,
+      () => {
+        const outstanding = overview(groupId);
+        const totals = new Map();
+        const sources = new Map();
+        for (const row of incomingTransfers.iterate({ groupId, viewer })) {
+          const amount = BigInt(row.amount);
+          add(totals, row.membership_id, amount);
+          if (!row.visible) continue;
+          if (!sources.has(row.project_id))
+            sources.set(row.project_id, {
+              id: row.project_id,
+              name: row.name,
+              date: row.date,
+              balances: new Map(),
+            });
+          add(sources.get(row.project_id).balances, row.membership_id, amount);
+        }
+        if (!totals.size) return outstanding;
+        const actual = new Map(
+          outstanding.rows.map(({ id, net }) => [id, net]),
+        );
+        const rows = [...outstanding.memberNames]
+          .filter(([id]) => actual.has(id) || totals.has(id))
+          .map(([id, name]) => {
+            const net = actual.get(id) ?? 0n;
+            const transferred = totals.get(id) ?? 0n;
+            return { name, net, transferred, groupNet: net - transferred };
+          });
+        return {
+          ...outstanding,
+          breakdown: {
+            rows,
+            sources: [...sources.values()].map(({ balances, ...source }) => ({
+              ...source,
+              entries: suggestedTransfers(balances),
+            })),
+          },
+        };
+      },
+      { readOnly: true },
+    );
+  }
+
   function periodBalances(groupId, period, project = null, scope = "all") {
     const net = new Map();
     const shares = new Map();
@@ -209,6 +277,20 @@ export function ledgerService(db, groups, expenses) {
       const minor = BigInt(amount);
       add(net, member_id, minor);
       if (!category) add(shares, member_id, -minor);
+    }
+    for (const {
+      membership_id,
+      signed_amount_minor,
+      share_minor,
+    } of importedPeriodEntries.iterate({
+      groupId,
+      from: period.from,
+      to: period.to,
+      project,
+      scope,
+    })) {
+      add(net, membership_id, BigInt(signed_amount_minor));
+      if (share_minor !== null) add(shares, membership_id, BigInt(share_minor));
     }
     return groups
       .allMembers(groupId)
@@ -260,5 +342,12 @@ export function ledgerService(db, groups, expenses) {
     };
   }
 
-  return { allTime, overview, dashboard, balanceEvolution, periodBalances };
+  return {
+    allTime,
+    overview,
+    dashboard,
+    balanceEvolution,
+    periodBalances,
+    groupSettlementOverview,
+  };
 }

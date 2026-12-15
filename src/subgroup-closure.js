@@ -7,10 +7,10 @@ import { suggestedTransfers } from "./ledger.js";
 export function subgroupClosure(db, groups, projects, ledger) {
   const sums = db.prepare(
     `
-    SELECT (SELECT coalesce(sum(amount_minor),0) FROM expenses
+    SELECT (SELECT coalesce(sum(amount_minor),0) FROM spending_expenses
       WHERE group_id=? AND project_id=? AND deleted_at IS NULL) AS spending,
-    (SELECT coalesce(sum(amount_minor),0) FROM settlements
-      WHERE group_id=? AND project_id=? AND reversed_at IS NULL) AS payments
+    (SELECT coalesce(sum(amount_minor),0) FROM reported_settlements
+      WHERE group_id=? AND project_id=? AND reversed_at IS NULL AND accounting_status IS NOT 'historical') AS payments
   `,
   );
   sums.setReadBigInts(true);

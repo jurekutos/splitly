@@ -64,7 +64,7 @@ npm.cmd run format:check
 npm.cmd run build
 ```
 
-The tests use isolated in-memory SQLite databases and an injected mail capture. The database migrations are ordered SQL files in `src/migrations`. They create accounts, email tokens, sessions, the 14 fixed expense categories, group memberships, invitations, expenses, allocations, receipts, settlements and audit events. SQLite backups include receipt data.
+The tests use isolated in-memory SQLite databases and an injected mail capture. The database migrations are ordered SQL files in `src/migrations`. They create accounts, email tokens, sessions, the 15 fixed expense categories, group memberships, invitations, expenses, allocations, receipts, settlements and audit events. SQLite backups include receipt data.
 
 ## Production configuration
 

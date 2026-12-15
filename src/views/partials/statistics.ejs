@@ -158,8 +158,8 @@
           <% if (!report.largest.length) { %><p class="hint"><%= t('noExpenses') %></p><% } %>
           <ul class="expense-list analytics-records">
             <% for (const item of report.largest) { %>
-              <li class="row spread"><div><a data-panel="drawer" href="<%= base %>/expenses/<%= item.id %>"><%= item.title %></a>
-                <p class="hint"><%= dateLabel(item.date) %> &middot; <%= t(item.category_code) %> &middot; <%= report.names.get(item.payer_membership_id) %></p></div>
+              <li class="row spread"><div><a <% if (item.id > 0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : base+'/expenses'+ '/'+item.id %>"><%= item.title %></a>
+                <p class="hint"><%= dateLabel(item.date) %> &middot; <%= t(item.category_code) %> &middot; <%= report.names.get(item.payer_membership_id) || item.payer_name || t('importUnknown') %></p></div>
                 <strong><%= amount(item.amount_minor) %></strong>
               </li>
             <% } %>
@@ -175,6 +175,7 @@
         <%- include('statistics-categories', {rows:categoryRows, comparison:true, amount, percent, percentage, signedAmount, changePercent, expenseUrl}) %>
       </section>
     <% } else if (tab === 'people') { %>
+      <% if (report.hasImported) { %><p class="hint"><%= t('importPeopleHelp') %></p><% } %>
       <section class="panel analytics-panel">
         <h2><%= t('paidVsShare') %></h2>
         <p class="hint"><%= t('expenseDifferenceExplanation') %></p>
@@ -265,9 +266,9 @@
         <p class="hint"><%= t('paymentFiltersScope') %> &middot; <%= report.paymentPool ? report.selectedProject.name : t('sharedProjectPool') %></p>
         <% if (!report.payments.length) { %><p class="hint"><%= t('noSettlements') %></p><% } %>
         <ul class="expense-list analytics-records">
-          <% for (const item of report.payments) { const status=item.reversed_at ? 'reversed' : 'active'; %>
-            <li class="statistics-payment-row" data-record-row><div><a data-panel="drawer" href="<%= base %><%= item.project_id ? '/projects/'+item.project_id : '' %>/settlements/<%= item.id %>">
-              <%= report.names.get(item.sender_membership_id) %> &#8594; <%= report.names.get(item.recipient_membership_id) %></a>
+          <% for (const item of report.payments) { const status=item.accounting_status==='historical' ? 'importHistorical' : item.reversed_at ? 'reversed' : 'active'; %>
+            <li class="statistics-payment-row" data-record-row><div><a <% if (item.id>0) { %>data-panel="drawer"<% } %> href="<%= item.id < 0 ? '/app/imports/history?group='+currentGroup.id+'&record='+(-item.id)+(item.project_id?'&project='+item.project_id:'') : base+(item.project_id?'/projects/'+item.project_id:'')+'/settlements/'+item.id %>">
+              <%= report.names.get(item.sender_membership_id) || item.payer_name %> &#8594; <%= report.names.get(item.recipient_membership_id) || item.recipient_name %></a>
               <p class="hint"><time datetime="<%= item.date %>"><%= dateLabel(item.date) %></time> &middot; <span class="status" data-status="<%= status %>"><%= t(status) %></span></p>
             </div><div class="statistics-payment-amount"><span class="hint"><%= t('amount') %></span><strong><%= amount(item.amount_minor) %></strong></div></li>
           <% } %>

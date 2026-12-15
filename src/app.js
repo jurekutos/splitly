@@ -7,6 +7,7 @@ import helmet from "helmet";
 import { accounts, hashPassword, randomToken, validToken } from "./accounts.js";
 import { SQLiteSessions } from "./db.js";
 import { InputError } from "./audit.js";
+import { isCsvUpload } from "./import-routes.js";
 import { isReceiptUpload, mountGroups } from "./group-routes.js";
 import { locales, themes, translate } from "./i18n.js";
 import { authRoutes, profileRoutes } from "./routes.js";
@@ -36,6 +37,7 @@ const safePages = new Set([
   "/resend",
   "/app",
   "/app/settings",
+  "/app/settings/import",
   "/app/settings?section=appearance",
   "/app/groups",
   "/app/expenses",
@@ -172,6 +174,7 @@ export async function createApp({ config, db, mail }) {
     if (
       req.method === "POST" &&
       !(req.path === "/app/settings/avatar" && req.is("multipart/form-data")) &&
+      !isCsvUpload(req) &&
       !isReceiptUpload(req)
     )
       return checkCsrf(req, res, next);

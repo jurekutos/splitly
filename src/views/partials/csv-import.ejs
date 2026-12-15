@@ -1,0 +1,140 @@
+<% if (screen === 'csvImportHistory') {
+  const historyUrl = (page) => '/app/imports/history?' + new URLSearchParams(Object.fromEntries(
+    Object.entries({group:history.group.id,project:history.project?.id,batch:history.batch,record:history.record,kind:history.kind,page}).filter(([,value])=>value)));
+%>
+  <div class="stack">
+    <p><a class="button" href="/app/settings/import"><%= t('importTitle') %></a></p>
+    <% if (!history.rows.length) { %><p class="panel"><%= t('importNoHistory') %></p><% } %>
+    <% for (const row of history.rows) { %>
+      <article class="panel stack">
+        <div class="row spread"><h2><%= row.title || t(row.kind === 'expense' ? 'expenses' : 'settlements') %></h2><strong><%= money(row.amount_minor,row.currency) %></strong></div>
+        <p><time datetime="<%= row.date %>"><%= row.date %></time> &middot; <%= t(row.accounting_status === 'historical' ? 'importHistorical' : 'active') %><% if (row.project_name) { %> &middot; <%= row.project_name %><% } %></p>
+        <% if (row.category_code) { %><p><%= t(row.category_code) %><% if (row.source_category) { %> (<%= row.source_category %>)<% } %></p><% } %>
+        <% if (row.payer_name) { %><p><%= row.payer_name %><% if (row.recipient_name) { %> &rarr; <%= row.recipient_name %><% } %></p><% } %>
+        <% if (row.entries.length) { %>
+          <ul class="expense-list">
+            <% for (const entry of row.entries) { %>
+              <li class="row spread"><span><%= entry.display_name %><% if (!entry.membership_id) { %> &middot; <%= t('importExternal') %><% } %></span>
+                <span><%= entry.signed_amount_minor > 0 ? '+' : '' %><%= money(entry.signed_amount_minor,row.currency) %><% if (entry.share_minor !== null) { %> &middot; <%= t('myShare') %> <%= money(entry.share_minor,row.currency) %><% } %></span></li>
+            <% } %>
+          </ul>
+        <% } %>
+        <% if (row.kind === 'expense' && !row.payer_name) { %><p class="hint"><%= t('importNetOnly') %></p><% } %>
+        <p class="hint"><%= row.source_file %><% if (row.source_row) { %> #<%= row.source_row %><% } %></p>
+        <p class="hint"><a href="/app/imports/history?group=<%= history.group.id %>&amp;batch=<%= row.batch_id %>"><%= row.filename %></a> &middot; <%= new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'Europe/Ljubljana'}).format(row.created_at) %> &middot; <%= t('importCompleted') %> &middot; <%= row.record_count %> (<%= t('importHistorical') %> <%= row.historical_count %>)</p>
+      </article>
+    <% } %>
+    <nav class="row" aria-label="<%= t('importHistory') %>">
+      <% if (history.page > 1) { %><a href="<%= historyUrl(history.page-1) %>"><%= t('previous') %></a><% } %>
+      <% if (history.more) { %><a href="<%= historyUrl(history.page+1) %>"><%= t('next') %></a><% } %>
+    </nav>
+  </div>
+<% } else {
+  const formData=locals.data;
+  const destination=locals.options;
+  const result=locals.preview;
+  const fields=locals.values || {};
+%>
+  <div class="stack settings-content">
+    <p><a class="button" href="/app/settings"><%= t('settings') %></a></p>
+    <% if (!formData) { %>
+      <section class="panel stack">
+        <p><%= t('importUploadHelp') %></p>
+        <% if (importDestinations.length) { %>
+          <form method="post" enctype="multipart/form-data" action="/app/settings/import/upload" class="stack">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <label><%= t('importFile') %><input name="csv" type="file" accept=".csv,text/csv" required></label>
+            <div><button class="primary"><%= t('next') %></button></div>
+          </form>
+        <% } else { %><p><%= t('importDestinationError') %></p><% } %>
+      </section>
+      <% if (groupList.length) { %><section class="panel stack"><h2><%= t('importHistory') %></h2>
+        <ul class="expense-list"><% for(const group of groupList) { %><li><a href="/app/imports/history?group=<%= group.id %>"><%= group.name %></a></li><% } %></ul>
+      </section><% } %>
+    <% } else { %>
+      <section class="panel stack">
+        <h2><%= formData.filename %></h2>
+        <form method="post" action="/app/settings/import" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="draft" value="<%= formData.id %>">
+          <label><%= t('importDestination') %><select name="destination" required>
+            <option value=""><%= t('importChoose') %></option>
+            <% for(const item of importDestinations) { %><option value="<%= item.key %>" <%= fields.destination===item.key?'selected':'' %>><%= item.name %> (<%= item.currency %>)</option><% } %>
+          </select></label>
+          <div class="row"><button name="action" value="map" class="<%= destination ? '' : 'primary' %>"><%= t('importMap') %></button><a href="/app/settings/import"><%= t('cancel') %></a></div>
+        </form>
+      </section>
+      <% if (destination) { %>
+        <section class="panel stack">
+          <h2><%= t('importMap') %></h2>
+          <form method="post" action="/app/settings/import" class="stack">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="draft" value="<%= formData.id %>">
+            <input type="hidden" name="destination" value="<%= fields.destination %>">
+            <label><%= t('importDefault') %><select name="defaultStatus">
+              <option value="historical"><%= t('importHistorical') %></option>
+              <option value="active" <%= fields.defaultStatus==='active'?'selected':'' %>><%= t('active') %></option>
+            </select></label>
+            <p class="hint"><%= t('importStatusHelp') %></p>
+            <% if (formData.rows.some(row=>row.currency!==destination.group.currency)) { %>
+              <label class="check-label"><input type="checkbox" name="matchingCurrency" value="yes" <%= fields.matchingCurrency==='yes'?'checked':'' %>><%= t('importMatchingCurrency') %> (<%= destination.group.currency %>)</label>
+            <% } %>
+            <% if (formData.members.length) { %><fieldset class="stack"><legend><%= t('members') %></legend>
+              <% for(const [i,name] of formData.members.entries()) {
+                const exact = destination.people.find(person=>person.name.toLowerCase()===name.toLowerCase());
+                const value=fields['member_'+i] ?? String(exact?.id ?? 'external');
+              %><label><%= name %><select name="member_<%= i %>">
+                <option value="external" <%= value==='external'?'selected':'' %>><%= t('importExternal') %></option>
+                <% for(const person of destination.people) { %><option value="<%= person.id %>" <%= value===String(person.id)?'selected':'' %>><%= person.name %><%= person.left_at?' ('+t('formerMember')+')':'' %></option><% } %>
+              </select></label><% } %>
+            </fieldset><% } %>
+            <% if (formData.categories.length) { %><fieldset class="stack"><legend><%= t('category') %></legend>
+              <% for(const [i,name] of formData.categories.entries()) { %><label><%= name || t('other') %><select name="category_<%= i %>">
+                <% for(const code of destination.codes) { %><option value="<%= code %>" <%= (fields['category_'+i] ?? suggestCategory(name))===code?'selected':'' %>><%= t(code) %></option><% } %>
+              </select></label><% } %>
+            </fieldset><% } %>
+            <div><button class="primary" name="action" value="preview"><%= t('importPreview') %></button></div>
+          </form>
+        </section>
+      <% } %>
+      <% if (result) { const currency=result.group.currency; %>
+        <section class="panel stack">
+          <h2><%= t('importPreview') %></h2>
+          <p><%= result.group.name %><% if (result.project) { %> / <%= result.project.name %><% } %></p>
+          <ul class="expense-list">
+            <li><%= t('expenses') %> <strong><%= result.expenseCount %> &middot; <%= money(result.spending,currency) %></strong></li>
+            <li><%= t('settlements') %> <strong><%= result.rows.length-result.expenseCount %> &middot; <%= money(result.payments,currency) %></strong></li>
+            <li><%= t('importHistorical') %> <strong><%= result.historical %></strong> &middot; <%= t('active') %> <strong><%= result.rows.length-result.historical %></strong></li>
+            <% if (result.firstDate) { %><li><%= result.firstDate %> &ndash; <%= result.lastDate %></li><% } %>
+            <% if (result.skippedCurrency) { %><li><%= t('importSkippedCurrency') %> <strong><%= result.skippedCurrency %></strong></li><% } %>
+            <% if (result.duplicates) { %><li><%= t('importDuplicates') %> <strong><%= result.duplicates %></strong></li><% } %>
+            <% if (result.similarCount) { %><li><%= t('importSimilar') %> <strong><%= result.similarCount %></strong></li><% } %>
+          </ul>
+          <h3><%= t('importImpact') %></h3>
+          <% if (!result.changes.length) { %><p><strong><%= money(0,currency) %></strong></p><% } %>
+          <% for (const [label,changes] of [[result.project?.name ?? result.group.name,result.changes],[result.group.name,result.mainChanges]]) { if (!changes.length) continue; %>
+            <h4><%= label %></h4>
+            <ul class="expense-list">
+              <% for(const change of changes) { %><li class="row spread"><span><%= change.name %></span>
+                <span><%= money(change.before,currency) %> &rarr; <%= money(change.after,currency) %> (<%= change.amount>0n?'+':'' %><%= money(change.amount,currency) %>)</span></li><% } %>
+            </ul>
+          <% } %>
+          <% if (result.rows.length) { %>
+            <details class="stack"><summary><%= t('importSample') %></summary>
+              <ul class="expense-list"><% for(const row of result.rows.slice(0,30)) { %><li><%= row.date %> &middot; <%= row.title %> &middot; <%= t(row.kind==='expense'?'expenses':'settlements') %> &middot; <%= money(row.amount,currency) %> &middot; <%= t(row.status==='historical'?'importHistorical':'active') %></li><% } %></ul>
+            </details>
+            <form method="post" action="/app/settings/import" class="stack">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="previewToken" value="<%= result.token %>">
+              <% for(const [name,value] of Object.entries(fields).filter(([key])=>['draft','destination','defaultStatus','matchingCurrency'].includes(key) || /^(member|category)_\d+$/.test(key))) { %>
+                <input type="hidden" name="<%= name %>" value="<%= value %>">
+              <% } %>
+              <% if (result.similarCount) { %><label class="check-label"><input type="checkbox" name="acceptSimilar" value="yes" required><%= t('importAcceptSimilar') %></label><% } %>
+              <div><button class="primary" name="action" value="confirm"><%= t('importConfirm') %></button></div>
+            </form>
+          <% } else { %><p><%= t('importNoNew') %></p><% } %>
+        </section>
+      <% } %>
+    <% } %>
+  </div>
+<% } %>
